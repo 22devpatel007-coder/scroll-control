@@ -1,0 +1,101 @@
+# Flutter
+
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub/
+.pub-cache/
+build/
+
+# Flutter generated
+
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# IDE
+
+.idea/
+.vscode/
+*.iml
+
+# Android Studio
+
+android/.gradle/
+android/captures/
+android/local.properties
+
+# Gradle
+
+.gradle/
+build/
+
+# Keystore / Signing
+
+*.jks
+*.keystore
+key.properties
+
+# Logs
+
+*.log
+
+# macOS
+
+.DS_Store
+
+# Windows
+
+Thumbs.db
+desktop.ini
+
+# Linux
+
+*~
+
+# Generated files
+
+coverage/
+*.lock
+
+# Firebase
+
+google-services.json
+
+# Crash reports
+
+hs_err_pid*
+replay_pid*
+
+# Environment files
+
+.env
+.env.*
+
+# APK / AAB
+
+*.apk
+*.aab
+
+# Temporary
+
+tmp/
+temp/
+
+# Kotlin
+
+.kotlin/
+
+# Android build outputs
+
+android/app/release/
+android/app/debug/
+
+# Flutter web build
+
+web/build/
+
+# Misc
+
+*.swp
+*.swo
