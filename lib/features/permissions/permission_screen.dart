@@ -120,7 +120,7 @@ class _PermissionRow extends StatelessWidget {
           children: [
             Icon(
               granted ? Icons.check_circle : Icons.radio_button_unchecked,
-              color: granted ? AppTheme.accent : AppTheme.textSecondary,
+              color: granted ? AppTheme.textPrimary : AppTheme.textSecondary,
             ),
             const SizedBox(width: 12),
             Expanded(

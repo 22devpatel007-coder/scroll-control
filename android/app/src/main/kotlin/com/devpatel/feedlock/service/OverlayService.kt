@@ -114,7 +114,7 @@ class OverlayService : Service() {
 
     private fun buildOverlayView(): View {
         val root = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(Color.parseColor(COLOR_BACKGROUND))
             isFocusableInTouchMode = true
             isFocusable = true
             setOnKeyListener { _, keyCode, event ->
@@ -137,7 +137,7 @@ class OverlayService : Service() {
 
         val lockTitle = TextView(this).apply {
             text = "Instagram Locked"
-            setTextColor(Color.RED)
+            setTextColor(Color.parseColor(COLOR_ACCENT))
             textSize = 26f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -145,27 +145,27 @@ class OverlayService : Service() {
 
         val sessionLimitLabel = TextView(this).apply {
             text = "Session Limit Reached"
-            setTextColor(Color.WHITE)
+            setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
             textSize = 16f
             gravity = Gravity.CENTER
             setPadding(0, 24, 0, 48)
         }
 
         usedLabel = TextView(this).apply {
-            setTextColor(Color.WHITE)
+            setTextColor(Color.parseColor(COLOR_TEXT_SECONDARY))
             textSize = 16f
             gravity = Gravity.CENTER
         }
 
         cooldownLabel = TextView(this).apply {
-            setTextColor(Color.WHITE)
+            setTextColor(Color.parseColor(COLOR_TEXT_SECONDARY))
             textSize = 16f
             gravity = Gravity.CENTER
             setPadding(0, 8, 0, 32)
         }
 
         remainingLabel = TextView(this).apply {
-            setTextColor(Color.RED)
+            setTextColor(Color.parseColor(COLOR_ACCENT))
             textSize = 32f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -248,6 +248,11 @@ class OverlayService : Service() {
     companion object {
         const val EXTRA_REASON = "reason"
         const val REASON_PERMISSION_REVOKED = "permission_revoked"
+
+        private const val COLOR_BACKGROUND = "#0D0D0F"
+        private const val COLOR_ACCENT = "#E5484D"
+        private const val COLOR_TEXT_PRIMARY = "#F4F4F5"
+        private const val COLOR_TEXT_SECONDARY = "#8A8A8E"
 
         fun start(context: Context) {
             context.startService(Intent(context, OverlayService::class.java))

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'core/theme/app_theme.dart';
 import 'core/channels/monitor_channel.dart';
+import 'core/channels/permission_channel.dart';
 import 'features/permissions/permission_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
 
@@ -18,8 +19,10 @@ class MyApp extends StatelessWidget {
   }
 }
 
-/// Decides which screen to show: Permission screen first, then Dashboard
-/// once all permissions are granted and monitoring has started.
+/// Decides which screen to show on launch:
+/// - If all permissions are already granted, skip straight to Dashboard
+///   (starting monitoring silently in the background).
+/// - Otherwise, show the Permission screen.
 class _RootGate extends StatefulWidget {
   const _RootGate();
 
@@ -29,6 +32,23 @@ class _RootGate extends StatefulWidget {
 
 class _RootGateState extends State<_RootGate> {
   bool _monitoringStarted = false;
+  bool _checkingInitialPermissions = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkInitialPermissions();
+  }
+
+  Future<void> _checkInitialPermissions() async {
+    final granted = await PermissionChannel.allGranted();
+    if (!mounted) return;
+    if (granted) {
+      await _onAllGranted();
+    } else {
+      setState(() => _checkingInitialPermissions = false);
+    }
+  }
 
   Future<void> _onAllGranted() async {
     try {
@@ -41,11 +61,19 @@ class _RootGateState extends State<_RootGate> {
       // getting stuck unable to leave the permission screen.
     }
     if (!mounted) return;
-    setState(() => _monitoringStarted = true);
+    setState(() {
+      _monitoringStarted = true;
+      _checkingInitialPermissions = false;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_checkingInitialPermissions) {
+      // No splash/loading screen per PRD — this is just a single blank
+      // frame while the native permission check resolves.
+      return const Scaffold(body: SizedBox.shrink());
+    }
     if (!_monitoringStarted) {
       return PermissionScreen(onAllGranted: _onAllGranted);
     }

@@ -60,7 +60,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         backgroundColor: AppTheme.background,
         elevation: 0,
         title: const Text(
-          'Scroll Guard',
+          'FeedLock Dashboard',
           style: TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.bold),
         ),
       ),
@@ -74,6 +74,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     _StatusCard(
                       label: 'Monitoring Status',
                       value: _state.isMonitoring ? 'Active' : 'Disabled',
+                      borderColor: _state.isMonitoring
+                          ? AppTheme.border
+                          : AppTheme.statusDisabled,
                     ),
                     const SizedBox(height: 12),
                     _StatusCard(
@@ -91,6 +94,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       value: _state.isCooldownActive
                           ? 'Blocked For ${formatCountdown(_state.cooldownRemaining)}'
                           : 'No Cooldown',
+                      borderColor:
+                          _state.isCooldownActive ? AppTheme.accent : AppTheme.border,
                     ),
                   ],
                 ),
@@ -103,8 +108,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
 class _StatusCard extends StatelessWidget {
   final String label;
   final String value;
+  final Color borderColor;
 
-  const _StatusCard({required this.label, required this.value});
+  const _StatusCard({
+    required this.label,
+    required this.value,
+    this.borderColor = AppTheme.border,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -112,9 +122,9 @@ class _StatusCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
       decoration: BoxDecoration(
-        color: AppTheme.cardBackground,
+        color: AppTheme.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.accent, width: 1),
+        border: Border.all(color: borderColor, width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
