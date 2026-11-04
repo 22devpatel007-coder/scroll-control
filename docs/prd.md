@@ -172,6 +172,10 @@ Required permissions:
 * Ignore Battery Optimization
 * Notification Permission
 
+Optional permissions:
+
+* Exact Alarms (`SCHEDULE_EXACT_ALARM`, Android 12+) for precise task reminder notifications. Does not block continuing past permission setup.
+
 The application shall redirect users to the corresponding Android settings screens.
 
 ---
@@ -311,9 +315,13 @@ Example:
 
 17 Minutes
 
+### Actions
+
+* Focus Tasks Button (opens the Focus Tasks management screen)
+
 ---
 
-## FR-010 Block Screen
+## FR-010 Block Screen & "Work" View
 
 The application shall display a fullscreen block screen when Instagram is restricted.
 
@@ -324,12 +332,34 @@ Displayed information:
 * Usage Duration
 * Cooldown Duration
 * Remaining Time
+* "Work" Action Button
 
 The screen shall not provide:
 
 * Skip button
 * Unlock button
 * Close button
+
+### "Work" Button & Embedded Focus Tasks View
+* When user taps "Work", the overlay toggles to an embedded Focus Tasks view.
+* Displays pending tasks sorted by due date (overdue first) and priority (High > Medium > Low).
+* Each row displays priority chip, title (max 2 lines, end-ellipsized), due date (red if overdue), and a "Done" button.
+* Tapping "Done" marks the task complete immediately in local storage and cancels any pending reminder alarm.
+* Displays "No pending tasks" when empty.
+* Provides a "Back" button at the bottom to return to the countdown view.
+* Hardware back key remains strictly consumed with no action (no escape to Instagram).
+* Countdown timer continues ticking in the background.
+
+---
+
+## FR-013 Focus Tasks Management
+
+The application shall provide a dedicated Focus Tasks (To-Do) screen accessible from the Dashboard:
+* Task creation with title (required, max 100 characters, trimmed), priority (High, Medium, Low), and optional due date/time (cannot be in the past at creation).
+* Task completion toggle (checkbox) with strike-through styling. Toggling back to incomplete automatically reschedules future reminders.
+* Swipe-to-delete with immediate persistence and alarm cancellation.
+* Exact / inexact AlarmManager scheduling with `TodoAlarmReceiver` and `TodoBootReceiver` ensuring reminders survive device reboots and time adjustments.
+* Maximum task capacity capped at 200 items.
 
 ---
 
@@ -422,16 +452,30 @@ Components:
 * Session Duration
 * Cooldown Duration
 * Countdown Timer
+* "Work" Button
+* Focus Tasks View (toggleable: Header, Scrollable Task List with Done buttons, Back button)
 
 Layout:
 
-Centered content.
+Centered content for Countdown View; Scrollable vertical layout for Tasks View.
 
 Full screen overlay.
 
 Black background.
 
 Red accent elements.
+
+---
+
+# Focus Tasks Screen Requirements
+
+Components:
+* App Bar with "Focus Tasks" title and "Clear completed" action button (shown when completed tasks exist)
+* Task List: pending tasks sorted first by due date and priority, followed by completed tasks with strike-through
+* Task Row: Checkbox, colored priority chip, title, description (1 line ellipsized if non-blank), due date/time indicator (red when overdue), trailing delete button with confirmation dialog, dismissible swipe-to-delete
+* Floating Action Button (+) opening task creation bottom sheet
+* Add/Edit Bottom Sheet: Title input (100 char limit), Description input (multiline, 500 char limit, optional), 3-segment priority picker, date/time pickers, save button
+* Interactive Notifications: Reminder notification with BigTextStyle description, lock-screen privacy, and actions for Done, Snooze (10 min), and Details (opens edit sheet)
 
 ---
 
@@ -445,8 +489,9 @@ Store:
 * Today's Usage
 * Cooldown Duration
 * Cooldown Expiry Time
+* Focus Tasks (stored in Android `SharedPreferences` under `feedlock_todos` as a JSON array under `todos_json`, max 200 tasks)
 
-No database required.
+No database required (no SQLite / Room).
 
 No remote storage required.
 
@@ -474,18 +519,21 @@ The following are excluded from MVP:
 * Animations
 * Themes
 * Social Features
+* Task categories, tags, subtasks, repeating tasks, search, widgets, or editing tasks from the overlay
 
 ---
 
 # MVP Deliverables
 
-1. Permission Setup Screen
-2. Dashboard Screen
-3. Block Screen
-4. Instagram Session Monitoring
-5. Cooldown Engine
-6. Instagram Blocking Logic
-7. Local Data Persistence
-8. Background Monitoring Services
+1. Permission Setup Screen (with 5th optional Exact Alarms row)
+2. Dashboard Screen (with Focus Tasks entry point)
+3. Block Screen Overlay (with countdown and "Work" task viewer)
+4. Focus Tasks Screen & Bottom Sheet
+5. Task Reminder Scheduling & Boot Receiver
+6. Instagram Session Monitoring
+7. Cooldown Engine
+8. Instagram Blocking Logic
+9. Local Data Persistence (SharedPreferences)
+10. Background Monitoring Services
 
 The MVP is considered complete when Instagram usage can be monitored, cooldowns can be enforced, and Instagram access can be blocked according to the defined rules.

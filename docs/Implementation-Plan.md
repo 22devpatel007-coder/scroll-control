@@ -136,3 +136,69 @@ Define one `MethodChannel` (e.g. `com.yourcompany.scrollguard/monitor`):
 - Reboot-survival strategy for cooldown timer (elapsedRealtime resets on reboot — see Phase 7).
 - Native vs Flutter-based block screen rendering (recommended: native).
 - Exact foreground-service notification text/icon (required by Android, not specified in MVP/PRD).
+
+---
+
+## Phase 10 — Focus Tasks
+
+Replaces mindless Instagram scrolling with user-defined productive focus tasks.
+
+1. **Native Data Layer & Pure Logic:**
+   - `Todo.kt`: Immutable task model (`id`, `title`, `priority`, `dueDate`, `isDone`, `createdAt`).
+   - `TodoLogic.kt`: Input validation (1..100 trimmed title, priority 0..2) and sorting algorithms (overdue first, priority High > Medium > Low, creation time). Pure Kotlin, covered by unit tests (`TodoLogicTest.kt`).
+   - `TodoRepository.kt`: Synchronized SharedPreferences storage (`feedlock_todos`, `todos_json`), 200 task limit, past due date rejection.
+
+2. **Native Reminders & Alarms:**
+   - `TodoScheduler.kt`: Exact alarm scheduling via `AlarmManager.setExactAndAllowWhileIdle` (`RTC_WAKEUP`), fallback to `setAndAllowWhileIdle` when exact alarms permission is not granted.
+   - `TodoAlarmReceiver.kt`: BroadcastReceiver posting notifications on channel `todo_reminders`.
+   - `TodoBootReceiver.kt`: Automatically reschedules alarms on boot, package update, time/timezone changes, and exact alarm permission grant.
+
+3. **MethodChannel & Permission Integration:**
+   - `MethodChannelHandler.kt`: Added `getTodos`, `addTodo`, `updateTodo`, `deleteTodo`, `setTodoDone`. Typed `TodoException` mapped to `PlatformException`.
+   - `PermissionManager.kt`: Added optional `exact_alarm` permission check & request. Excluded from `allGranted()` gating.
+
+4. **Flutter UI & Channels:**
+   - `TodoItem` & `TodoPriority`: Typed Dart model mirroring native state.
+   - `TodoChannel`: Singleton MethodChannel wrapper with `mapError` error translation.
+   - `TodoScreen`: Task list with strike-through completion, priority chips, red overdue indicators, swipe-to-delete, FAB.
+   - `TodoEditSheet`: Bottom sheet with 100-character title validation, SegmentedButton priority, date/time pickers, double-submit protection.
+   - `DashboardScreen`: Added "Focus Tasks" OutlinedButton.
+   - `PermissionScreen`: Added 5th optional row for Exact Alarms; gating on 4 required permissions unchanged.
+
+5. **Native Overlay "Work" View:**
+   - `OverlayService.kt`: Added "Work" button to countdown view.
+   - Embedded `workView` with vertical LinearLayout, ScrollView, sorted task rows, and "Back" button.
+   - "Done" button per row marks task complete in `TodoRepository`, cancels alarm, and re-renders view.
+   - Hardware back button continues to be intercepted and consumed (no exit to Instagram).
+
+
+---
+
+## Phase 11 — Focus Tasks v2 (Description, Notification Actions, Delete, Extras)
+
+Enhances Focus Tasks with task descriptions, interactive notification actions, quick cleanup, and deep-link navigation.
+
+1. **Native Data Layer (Description & Cleanup):**
+   - `Todo.kt`: Added `description` field (default `""`). Serialized to and deserialized from JSON (`optString("description", "")`).
+   - `TodoLogic.kt`: Added `validateDescription(raw: String?)` enforcing trimmed plain text <= 500 characters, throwing `INVALID_DESC`.
+   - `TodoRepository.kt`: `add()` and `update()` validate and store description. Updating with absent description retains existing value. Added `@Synchronized clearDone()` returning removed IDs.
+   - Unit tests: Added coverage in `TodoLogicTest.kt`.
+
+2. **Native Notifications & Actions:**
+   - `TodoAlarmReceiver.kt`: `BigTextStyle` notification (displays description if non-blank else title), lock-screen privacy (`VISIBILITY_PRIVATE` + generic public version `setPublicVersion`), unique data URIs (`feedlock://todo/<id>/...`) and request codes for each `PendingIntent`.
+   - Three notification actions: **Done** (`ACTION_DONE`), **Snooze 10 min** (`ACTION_SNOOZE`), **Details** (activity launch to `MainActivity` with `todo_id`).
+   - `TodoActionReceiver.kt`: Non-exported broadcast receiver handling Done (sets done, cancels alarm & notification) and Snooze 10 min (reschedules for `now + 10 min`, cancels notification). Validates ID format (`[A-Za-z0-9-]{1,64}`).
+   - `TodoScheduler.kt`: Added `cancelNotification(context, id)`. Notification canceled on task deletion, completion, snooze, and clear.
+
+3. **MethodChannel & Launch-ID Handoff:**
+   - `MethodChannelHandler.kt`: Added `clearDoneTodos` and `getLaunchTodoId`. Extended `addTodo` and `updateTodo` with description. Added notification cancellation on `deleteTodo` and `setTodoDone(true)`.
+   - `MainActivity.kt`: `pendingLaunchTodoId` stored from `onCreate` and `onNewIntent` (validated ID), consumed once by `getLaunchTodoId`. Calls `setIntent(intent)`.
+
+4. **Flutter UI & Channels:**
+   - `todo_item.dart` & `todo_channel.dart`: Support for `description`, `clearDoneTodos()`, `getLaunchTodoId()`, and error mapping for `INVALID_DESC`.
+   - `todo_edit_sheet.dart`: Multiline description input (max 500 chars, minLines 2, maxLines 4).
+   - `todo_screen.dart`: Row displays ellipsized description under title; trailing `IconButton` delete with confirmation dialog; app bar action to "Clear done" completed tasks; 2-second periodic polling while resumed to reflect notification actions; opens edit sheet when launched via notification task ID.
+   - `home_shell.dart`: Consumes `getLaunchTodoId()` on launch or resume, switches to Tasks tab, and passes ID to `TodoScreen` to open edit sheet.
+
+5. **Overlay Service:**
+   - `OverlayService.kt`: `renderTasks()` displays single-line dimmed description if non-blank. "Done" button also cancels posted notifications.

@@ -8,12 +8,21 @@ class PermissionType {
   static const String overlay = 'overlay';
   static const String batteryOptimization = 'battery_optimization';
   static const String notifications = 'notifications';
+  static const String exactAlarm = 'exact_alarm';
+
+  static const List<String> required = [
+    usageAccess,
+    overlay,
+    batteryOptimization,
+    notifications,
+  ];
 
   static const List<String> all = [
     usageAccess,
     overlay,
     batteryOptimization,
     notifications,
+    exactAlarm,
   ];
 }
 

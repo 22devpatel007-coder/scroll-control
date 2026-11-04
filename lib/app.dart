@@ -3,7 +3,7 @@ import 'core/theme/app_theme.dart';
 import 'core/channels/monitor_channel.dart';
 import 'core/channels/permission_channel.dart';
 import 'features/permissions/permission_screen.dart';
-import 'features/dashboard/dashboard_screen.dart';
+import 'features/home/home_shell.dart';
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
@@ -77,6 +77,6 @@ class _RootGateState extends State<_RootGate> {
     if (!_monitoringStarted) {
       return PermissionScreen(onAllGranted: _onAllGranted);
     }
-    return const DashboardScreen();
+    return const HomeShell();
   }
 }

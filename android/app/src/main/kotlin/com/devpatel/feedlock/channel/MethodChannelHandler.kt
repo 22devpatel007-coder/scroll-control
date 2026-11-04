@@ -5,7 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.app.Activity
 import androidx.core.content.ContextCompat
+import com.devpatel.feedlock.MainActivity
 import com.devpatel.feedlock.data.PrefsRepository
+import com.devpatel.feedlock.data.TodoException
+import com.devpatel.feedlock.data.TodoRepository
+import com.devpatel.feedlock.reminder.TodoScheduler
 import com.devpatel.feedlock.service.MonitorForegroundService
 import com.devpatel.feedlock.service.WatchdogWorker
 import io.flutter.plugin.common.MethodCall
@@ -14,7 +18,7 @@ import android.os.SystemClock
 
 /**
  * Single MethodChannel entry point: com.devpatel.feedlock/monitor
- * Handles permission checks and monitoring/dashboard calls from Flutter.
+ * Handles permission checks, monitoring/dashboard calls, and Todo operations from Flutter.
  */
 class MethodChannelHandler(private val activity: Activity) : MethodChannel.MethodCallHandler {
 
@@ -77,6 +81,115 @@ class MethodChannelHandler(private val activity: Activity) : MethodChannel.Metho
                     "lastSessionDurationMillis" to prefs.getLastSessionDurationMillis()
                 )
                 result.success(state)
+            }
+            "getTodos" -> {
+                try {
+                    val repo = TodoRepository(activity)
+                    val todos = repo.getAll()
+                    result.success(todos.map { it.toMap() })
+                } catch (e: TodoException) {
+                    result.error(e.code, e.message, null)
+                } catch (e: Exception) {
+                    result.error("INTERNAL", "Internal error", null)
+                }
+            }
+            "addTodo" -> {
+                try {
+                    val title = call.argument<String>("title") ?: ""
+                    val priority = call.argument<Int>("priority") ?: -1
+                    val dueAtMillis = call.argument<Number>("dueAtMillis")?.toLong()
+                    val description = call.argument<String>("description")
+                    val repo = TodoRepository(activity)
+                    val todo = repo.add(title, priority, dueAtMillis, description)
+                    TodoScheduler.schedule(activity, todo)
+                    result.success(todo.toMap())
+                } catch (e: TodoException) {
+                    result.error(e.code, e.message, null)
+                } catch (e: Exception) {
+                    result.error("INTERNAL", "Internal error", null)
+                }
+            }
+            "updateTodo" -> {
+                try {
+                    val id = call.argument<String>("id")
+                    if (id == null) {
+                        result.error("NOT_FOUND", "Missing id", null)
+                        return
+                    }
+                    val title = call.argument<String>("title") ?: ""
+                    val priority = call.argument<Int>("priority") ?: -1
+                    val dueAtMillis = call.argument<Number>("dueAtMillis")?.toLong()
+                    val hasDescription = call.hasArgument("description")
+                    val description = if (hasDescription) call.argument<String>("description") else null
+                    val repo = TodoRepository(activity)
+                    val todo = repo.update(id, title, priority, dueAtMillis, description, hasDescription)
+                    TodoScheduler.cancel(activity, todo.id)
+                    TodoScheduler.schedule(activity, todo)
+                    result.success(todo.toMap())
+                } catch (e: TodoException) {
+                    result.error(e.code, e.message, null)
+                } catch (e: Exception) {
+                    result.error("INTERNAL", "Internal error", null)
+                }
+            }
+            "deleteTodo" -> {
+                try {
+                    val id = call.argument<String>("id")
+                    if (id == null) {
+                        result.error("NOT_FOUND", "Missing id", null)
+                        return
+                    }
+                    val repo = TodoRepository(activity)
+                    repo.delete(id)
+                    TodoScheduler.cancel(activity, id)
+                    TodoScheduler.cancelNotification(activity, id)
+                    result.success(true)
+                } catch (e: TodoException) {
+                    result.error(e.code, e.message, null)
+                } catch (e: Exception) {
+                    result.error("INTERNAL", "Internal error", null)
+                }
+            }
+            "setTodoDone" -> {
+                try {
+                    val id = call.argument<String>("id")
+                    if (id == null) {
+                        result.error("NOT_FOUND", "Missing id", null)
+                        return
+                    }
+                    val done = call.argument<Boolean>("done") ?: false
+                    val repo = TodoRepository(activity)
+                    val todo = repo.setDone(id, done)
+                    if (done) {
+                        TodoScheduler.cancel(activity, todo.id)
+                        TodoScheduler.cancelNotification(activity, todo.id)
+                    } else {
+                        TodoScheduler.schedule(activity, todo)
+                    }
+                    result.success(todo.toMap())
+                } catch (e: TodoException) {
+                    result.error(e.code, e.message, null)
+                } catch (e: Exception) {
+                    result.error("INTERNAL", "Internal error", null)
+                }
+            }
+            "clearDoneTodos" -> {
+                try {
+                    val repo = TodoRepository(activity)
+                    val removedIds = repo.clearDone()
+                    for (id in removedIds) {
+                        TodoScheduler.cancel(activity, id)
+                        TodoScheduler.cancelNotification(activity, id)
+                    }
+                    result.success(removedIds.size)
+                } catch (e: TodoException) {
+                    result.error(e.code, e.message, null)
+                } catch (e: Exception) {
+                    result.error("INTERNAL", "Internal error", null)
+                }
+            }
+            "getLaunchTodoId" -> {
+                result.success(MainActivity.consumeLaunchTodoId())
             }
             else -> result.notImplemented()
         }

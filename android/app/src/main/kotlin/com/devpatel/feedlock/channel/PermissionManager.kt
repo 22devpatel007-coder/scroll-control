@@ -1,7 +1,7 @@
 package com.devpatel.feedlock.channel
 
+import android.app.AlarmManager
 import android.app.AppOpsManager
-import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -13,7 +13,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 
 /**
- * Central authority for checking/requesting the 4 permissions this app needs.
+ * Central authority for checking/requesting permissions.
  * No permission state is cached here — always queries the OS directly so
  * revocation is caught on the very next check (required for fail-closed behavior).
  */
@@ -23,6 +23,7 @@ object PermissionManager {
     const val TYPE_OVERLAY = "overlay"
     const val TYPE_BATTERY_OPTIMIZATION = "battery_optimization"
     const val TYPE_NOTIFICATIONS = "notifications"
+    const val TYPE_EXACT_ALARM = "exact_alarm"
 
     private const val NOTIFICATION_REQUEST_CODE = 1001
 
@@ -31,10 +32,11 @@ object PermissionManager {
         TYPE_OVERLAY -> Settings.canDrawOverlays(context)
         TYPE_BATTERY_OPTIMIZATION -> isIgnoringBatteryOptimizations(context)
         TYPE_NOTIFICATIONS -> hasNotificationPermission(context)
+        TYPE_EXACT_ALARM -> hasExactAlarmPermission(context)
         else -> false
     }
 
-    /** All four required permissions currently granted. */
+    /** All four required permissions currently granted. (exact_alarm is optional and excluded). */
     fun allGranted(context: Context): Boolean =
         hasUsageAccess(context) &&
             Settings.canDrawOverlays(context) &&
@@ -73,7 +75,21 @@ object PermissionManager {
                 }
                 // Pre-33: notification permission is granted at install, nothing to request.
             }
+            TYPE_EXACT_ALARM -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                        data = Uri.parse("package:${activity.packageName}")
+                    }
+                    activity.startActivity(intent)
+                }
+            }
         }
+    }
+
+    private fun hasExactAlarmPermission(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        return alarmManager?.canScheduleExactAlarms() ?: false
     }
 
     private fun hasUsageAccess(context: Context): Boolean {

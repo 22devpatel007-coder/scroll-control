@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/channels/monitor_channel.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/dashboard_state.dart';
+import '../todo/todo_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -96,6 +97,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           : 'No Cooldown',
                       borderColor:
                           _state.isCooldownActive ? AppTheme.accent : AppTheme.border,
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const TodoScreen(),
+                            ),
+                          );
+                        },
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: AppTheme.border),
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: const Text(
+                          'Focus Tasks',
+                          style: TextStyle(
+                            color: AppTheme.textPrimary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
                     ),
                   ],
                 ),

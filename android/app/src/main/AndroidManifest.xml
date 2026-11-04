@@ -9,6 +9,7 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <application
         android:label="feedlock"
@@ -34,16 +35,34 @@
         </activity>
 
         <service
-    android:name=".service.MonitorForegroundService"
-    android:foregroundServiceType="specialUse"
-    android:exported="false">
-    <property
-        android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-        android:value="app_usage_monitoring_and_blocking" />
-</service>
+            android:name=".service.MonitorForegroundService"
+            android:foregroundServiceType="specialUse"
+            android:exported="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="app_usage_monitoring_and_blocking" />
+        </service>
         <service
             android:name=".service.OverlayService"
             android:exported="false" />
+
+        <receiver
+            android:name=".reminder.TodoAlarmReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".reminder.TodoActionReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".reminder.TodoBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <meta-data
             android:name="flutterEmbedding"

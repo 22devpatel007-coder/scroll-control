@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/channels/permission_channel.dart';
 
@@ -22,6 +21,7 @@ class _PermissionScreenState extends State<PermissionScreen> with WidgetsBinding
     PermissionType.overlay: 'Display Over Other Apps',
     PermissionType.batteryOptimization: 'Ignore Battery Optimization',
     PermissionType.notifications: 'Notifications',
+    PermissionType.exactAlarm: 'Exact Alarms (for task reminders)',
   };
 
   @override
@@ -52,7 +52,8 @@ class _PermissionScreenState extends State<PermissionScreen> with WidgetsBinding
     }
   }
 
-  bool get _allGranted => _status.values.every((granted) => granted);
+  bool get _requiredGranted =>
+      PermissionType.required.every((type) => _status[type] == true);
 
   @override
   Widget build(BuildContext context) {
@@ -73,12 +74,14 @@ class _PermissionScreenState extends State<PermissionScreen> with WidgetsBinding
               Expanded(
                 child: ListView.separated(
                   itemCount: PermissionType.all.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                  separatorBuilder: (_, _) => const SizedBox(height: 12),
                   itemBuilder: (context, index) {
                     final type = PermissionType.all[index];
+                    final isOptional = type == PermissionType.exactAlarm;
                     return _PermissionRow(
                       label: _labels[type]!,
                       granted: _status[type]!,
+                      isOptional: isOptional,
                       onEnable: () => PermissionChannel.request(type),
                     );
                   },
@@ -88,7 +91,7 @@ class _PermissionScreenState extends State<PermissionScreen> with WidgetsBinding
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
-                  onPressed: _allGranted ? widget.onAllGranted : null,
+                  onPressed: _requiredGranted ? widget.onAllGranted : null,
                   child: const Text('Continue'),
                 ),
               ),
@@ -103,11 +106,13 @@ class _PermissionScreenState extends State<PermissionScreen> with WidgetsBinding
 class _PermissionRow extends StatelessWidget {
   final String label;
   final bool granted;
+  final bool isOptional;
   final VoidCallback onEnable;
 
   const _PermissionRow({
     required this.label,
     required this.granted,
+    this.isOptional = false,
     required this.onEnable,
   });
 
@@ -124,7 +129,24 @@ class _PermissionRow extends StatelessWidget {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Text(label, style: Theme.of(context).textTheme.bodyLarge),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label, style: Theme.of(context).textTheme.bodyLarge),
+                  if (isOptional)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 2),
+                      child: Text(
+                        'Optional',
+                        style: TextStyle(
+                          color: AppTheme.textSecondary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
             if (!granted)
               TextButton(

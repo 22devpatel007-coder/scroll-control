@@ -67,6 +67,10 @@ Used to keep monitoring active in the background.
 
 Optional but requested during setup.
 
+### Exact Alarms (SCHEDULE_EXACT_ALARM)
+
+Optional permission (Android 12+) used for reliable task reminder notifications. Setup allows continuing even if not granted.
+
 ---
 
 # Application Screens
@@ -84,9 +88,9 @@ Purpose:
 Layout:
 
 * App Name
-* Permission List
+* Permission List (4 required permissions + 1 optional Exact Alarms permission)
 * Enable Buttons
-* Continue Button
+* Continue Button (enabled when all 4 required permissions are granted)
 
 Theme:
 
@@ -136,6 +140,10 @@ Example:
 
 Running
 
+### Actions
+
+* Focus Tasks button (navigates to the Focus Tasks / To-Do management screen)
+
 Theme:
 
 * Black background
@@ -171,12 +179,50 @@ No skip button.
 
 No unlock button.
 
-Only countdown timer.
+Countdown timer with "Work" button.
+
+### "Work" Button & Focus Tasks Overlay View
+
+Tapping "Work" toggles the block screen to an embedded Focus Tasks view without dismissing the overlay:
+* Lists all pending tasks sorted by due date (overdue first) and priority (High > Medium > Low).
+* Tasks show priority label, title (up to 2 lines, truncated), and due date (highlighted red if overdue).
+* Each row includes a "Done" button that immediately marks the task complete and cancels its reminder notification.
+* Empty state displays "No pending tasks".
+* A "Back" button at the bottom toggles back to the countdown view.
+* Hardware back key remains strictly intercepted and consumed (no exit to Instagram).
+* Cooldown countdown continues ticking in the background.
 
 Theme:
 
 * Black background
 * Red highlights
+* White text
+
+---
+
+## 4. Focus Tasks Screen (To-Do)
+
+Accessible via the "Focus Tasks" button on the Dashboard.
+
+Purpose:
+* Manage actionable tasks users can focus on instead of scrolling social media.
+
+Features:
+* Task List: Pending tasks sorted first (due date then priority), followed by completed tasks.
+* Completion Toggle: Checkbox marks task done/undone (completed tasks show strike-through; unchecking reschedules pending reminder).
+* Priority Chips: High (solid red), Medium (red outline), Low (grey outline).
+* Due Dates: Formatted with time, overdue indicators in red.
+* Swipe to Delete: Dismissible task rows with immediate native deletion and reminder cancellation.
+* Add/Edit Bottom Sheet:
+  - Title input (required, max 100 characters, trimmed).
+  - Priority selector (SegmentedButton: High, Medium, Low; default Medium).
+  - Optional due date & time picker (rejects past timestamps on creation).
+  - Save button (disabled when invalid or saving to prevent double-submit).
+* Capacity: Hard limit of 200 tasks.
+
+Theme:
+* Black background
+* Red accents
 * White text
 
 ---
@@ -325,23 +371,38 @@ Style:
 
 ---
 
+---
+
+# Data Storage
+
+Local storage only:
+* Session duration, daily usage, cooldown duration, and cooldown expiry stored via Android `SharedPreferences` (`PrefsRepository`).
+* Focus Tasks stored natively in Android `SharedPreferences` (`feedlock_todos`, serialized as JSON under `todos_json`, up to 200 tasks).
+* No SQLite / Room database.
+* No remote server or cloud sync.
+
+---
+
 # MVP Scope
 
 Included:
 
-* Permission setup
+* Permission setup (with optional Exact Alarms row)
 * Instagram monitoring
 * Session timer
 * Cooldown system
 * Instagram blocking
-* Block screen
-* Dashboard
+* Block screen with "Work" button and Focus Tasks overlay view
+* Dashboard with "Focus Tasks" navigation
+* Focus Tasks (To-Do list with priorities, optional descriptions up to 500 chars, due dates, reminder notifications)
+* Focus Tasks v2 features: notification actions (Done, Snooze 10 min, Details), lock-screen privacy, delete button with confirmation dialog, clear completed tasks, and launch deep-linking
+* Native alarms and boot receiver for task reminders
 
 Excluded:
 
 * Login
 * Registration
-* Database
+* Database (SQL / Room)
 * Cloud Sync
 * Ads
 * Payments
@@ -350,5 +411,6 @@ Excluded:
 * Multiple Social Media Apps
 * Animations
 * Onboarding Flow
+* Task categories, tags, repeating tasks, subtasks, search, and home screen widgets
 
-The MVP focuses only on Instagram monitoring and blocking based on session duration and cooldown rules.
+The MVP focuses on Instagram monitoring, cooldown blocking, and replacing infinite scrolling with actionable Focus Tasks.
