@@ -7,8 +7,12 @@ import android.app.Activity
 import androidx.core.content.ContextCompat
 import android.provider.Settings
 import com.devpatel.feedlock.MainActivity
+import com.devpatel.feedlock.data.InsightsLogic
+import com.devpatel.feedlock.data.LimitSettings
+import com.devpatel.feedlock.data.LimitsRepository
 import com.devpatel.feedlock.data.PrefsRepository
 import com.devpatel.feedlock.data.SettingsRepository
+import com.devpatel.feedlock.data.StatsLogic
 import com.devpatel.feedlock.data.StatsRepository
 import com.devpatel.feedlock.data.TodoException
 import com.devpatel.feedlock.data.TodoRepository
@@ -243,6 +247,41 @@ class MethodChannelHandler(private val activity: Activity) : MethodChannel.Metho
                     result.success(null)
                 } catch (e: Exception) {
                     result.error("INTERNAL", "Failed to open accessibility settings", null)
+                }
+            }
+            "getLimitSettings" -> {
+                try {
+                    val settings = LimitsRepository(activity.applicationContext).getSettings()
+                    result.success(settings.toMap())
+                } catch (e: Exception) {
+                    result.error("INTERNAL", "Internal error", null)
+                }
+            }
+            "setLimitSettings" -> {
+                try {
+                    val args = call.arguments as? Map<*, *>
+                    if (args == null) {
+                        result.error("INVALID_ARGS", "Expected settings map", null)
+                        return
+                    }
+                    val parsed = LimitSettings.fromMap(args)
+                    LimitsRepository(activity.applicationContext).saveSettings(parsed)
+                    result.success(null)
+                } catch (e: IllegalArgumentException) {
+                    result.error("INVALID_ARGS", e.message, null)
+                } catch (e: Exception) {
+                    result.error("INTERNAL", "Internal error", null)
+                }
+            }
+            "getInsights" -> {
+                try {
+                    val appContext = activity.applicationContext
+                    val recentDays = StatsRepository(appContext).getRecent(StatsLogic.RETENTION_DAYS)
+                    val settings = LimitsRepository(appContext).getSettings()
+                    val summary = InsightsLogic.compute(recentDays, settings, StatsLogic.todayKey())
+                    result.success(summary.toMap())
+                } catch (e: Exception) {
+                    result.error("INTERNAL", "Internal error", null)
                 }
             }
             else -> result.notImplemented()

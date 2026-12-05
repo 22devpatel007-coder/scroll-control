@@ -1,5 +1,7 @@
 package com.devpatel.feedlock.service
 
+import com.devpatel.feedlock.data.SurfaceType
+
 /**
  * Lightweight, Android-free snapshot of an accessibility event for unit-testable detection.
  */
@@ -78,6 +80,13 @@ class InstagramScreenDetector {
     private var currentMode: ScreenMode = ScreenMode.NONE
     private val reelCounter = CounterState()
     private val postCounter = CounterState()
+
+    val currentSurface: SurfaceType
+        get() = when (currentMode) {
+            ScreenMode.REELS -> SurfaceType.REELS
+            ScreenMode.FEED -> SurfaceType.FEED
+            ScreenMode.NONE -> SurfaceType.UNKNOWN
+        }
 
     fun onEvent(snapshot: ScreenSnapshot): DetectionResult {
         if (snapshot.packageName != INSTAGRAM_PACKAGE) {
