@@ -12,10 +12,14 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.SystemClock
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import com.devpatel.feedlock.MainActivity
 import com.devpatel.feedlock.channel.PermissionManager
 import com.devpatel.feedlock.data.PrefsRepository
+import com.devpatel.feedlock.data.SettingsRepository
+import com.devpatel.feedlock.data.StatsRepository
+import com.devpatel.feedlock.data.TodoRepository
 
 /**
  * Foreground service: polls UsageEvents every 1s to detect Instagram
@@ -172,6 +176,16 @@ private fun onInstagramOpened() {
 
     if (prefs.isCooldownActive()) {
         launchOverlay()
+    } else if (!withinResumeWindow) {
+        try {
+            if (SettingsRepository(this).isPauseEnabled() &&
+                Settings.canDrawOverlays(this) &&
+                TodoRepository(this).getPendingSorted().isNotEmpty()
+            ) {
+                PauseOverlayService.start(this)
+            }
+        } catch (_: Exception) {
+        }
     }
 }
 
@@ -196,6 +210,12 @@ private fun onInstagramOpened() {
             prefs.setLastSessionDurationMillis(sessionDurationMs)
             applyCooldown(HARD_STOP_COOLDOWN_MS)
             recordSessionUsage(sessionDurationMs)
+            try {
+                val stats = StatsRepository(this)
+                stats.recordOpen()
+                stats.recordSession(sessionDurationMs)
+            } catch (_: Exception) {
+            }
             prefs.clearSession()
             prefs.clearSessionPause()
             launchOverlay()
@@ -204,6 +224,10 @@ private fun onInstagramOpened() {
 
 private fun onInstagramClosed() {
     stopOverlay()
+    try {
+        PauseOverlayService.stop(this)
+    } catch (_: Exception) {
+    }
     val sessionStart = prefs.getSessionStartElapsed()
     if (sessionStart == PrefsRepository.NO_SESSION) return
 
@@ -223,6 +247,12 @@ private fun onInstagramClosed() {
     if (sessionDurationMs < GRACE_PERIOD_MS) return
 
     recordSessionUsage(sessionDurationMs)
+    try {
+        val stats = StatsRepository(this)
+        stats.recordOpen()
+        stats.recordSession(sessionDurationMs)
+    } catch (_: Exception) {
+    }
 
     when {
         sessionDurationMs >= EIGHT_MIN_MS && sessionDurationMs < TEN_MIN_MS -> {
@@ -248,6 +278,10 @@ private fun onInstagramClosed() {
     }
 
     private fun launchOverlay() {
+        try {
+            PauseOverlayService.stop(this)
+        } catch (_: Exception) {
+        }
         val overlayIntent = Intent(this, OverlayService::class.java)
         startService(overlayIntent)
     }

@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/channels/monitor_channel.dart';
+import '../../core/channels/stats_channel.dart';
 import '../../core/theme/app_theme.dart';
+import '../../models/daily_stats.dart';
 import '../../models/dashboard_state.dart';
 import '../todo/todo_screen.dart';
+import 'stats_card.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -16,6 +19,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   static const _pollInterval = Duration(seconds: 1);
 
   DashboardState _state = DashboardState.empty;
+  List<DailyStats> _stats = const [];
+  bool _countingEnabled = false;
+  bool _pauseEnabled = true;
+  String? _statsError;
   Timer? _pollTimer;
   bool _loading = true;
 
@@ -45,6 +52,53 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (!mounted) return;
       setState(() => _loading = false);
     }
+
+    await _fetchStatsAndSettings();
+  }
+
+  Future<void> _fetchStatsAndSettings() async {
+    try {
+      final results = await Future.wait<Object?>([
+        StatsChannel.instance.getDailyStats(days: 7),
+        StatsChannel.instance.isCountingEnabled(),
+        StatsChannel.instance.getPauseEnabled(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _stats = results[0] as List<DailyStats>;
+        _countingEnabled = results[1] as bool;
+        _pauseEnabled = results[2] as bool;
+        _statsError = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _statsError = e.toString();
+      });
+    }
+  }
+
+  Future<void> _togglePause(bool enabled) async {
+    final previous = _pauseEnabled;
+    setState(() => _pauseEnabled = enabled);
+    try {
+      await StatsChannel.instance.setPauseEnabled(enabled);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _pauseEnabled = previous;
+        _statsError = e.toString();
+      });
+    }
+  }
+
+  Future<void> _openAccessibilitySettings() async {
+    try {
+      await StatsChannel.instance.openAccessibilitySettings();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _statsError = e.toString());
+    }
   }
 
   @override
@@ -68,7 +122,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: AppTheme.accent))
           : SafeArea(
-              child: Padding(
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   children: [
@@ -97,6 +151,45 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           : 'No Cooldown',
                       borderColor:
                           _state.isCooldownActive ? AppTheme.accent : AppTheme.border,
+                    ),
+                    const SizedBox(height: 12),
+                    StatsCard(
+                      stats: _stats,
+                      countingEnabled: _countingEnabled,
+                      errorMessage: _statsError,
+                      onRetry: _fetchStatsAndSettings,
+                      onEnableCounting: _openAccessibilitySettings,
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: AppTheme.surface,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppTheme.border, width: 1),
+                      ),
+                      child: SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text(
+                          'Pause Screen',
+                          style: TextStyle(
+                            color: AppTheme.textPrimary,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: const Text(
+                          'Show a 10s pause with top task when opening Instagram',
+                          style: TextStyle(
+                            color: AppTheme.textSecondary,
+                            fontSize: 12,
+                          ),
+                        ),
+                        value: _pauseEnabled,
+                        activeThumbColor: AppTheme.accent,
+                        onChanged: _togglePause,
+                      ),
                     ),
                     const SizedBox(height: 16),
                     SizedBox(

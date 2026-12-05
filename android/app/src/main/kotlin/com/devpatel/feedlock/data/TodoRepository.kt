@@ -5,10 +5,14 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import java.util.UUID
 
-class TodoRepository(private val prefs: SharedPreferences) {
+class TodoRepository(
+    private val prefs: SharedPreferences,
+    private val appContext: Context? = null
+) {
 
     constructor(context: Context) : this(
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
+        context.applicationContext
     )
 
     companion object {
@@ -139,6 +143,12 @@ class TodoRepository(private val prefs: SharedPreferences) {
         val updated = existing.copy(done = done)
         todos[index] = updated
         saveTodos(todos)
+        if (!existing.done && done) {
+            try {
+                appContext?.let { StatsRepository(it).recordTaskDone() }
+            } catch (_: Exception) {
+            }
+        }
         return updated
     }
 
