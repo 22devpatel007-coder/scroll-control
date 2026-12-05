@@ -48,6 +48,7 @@ class OverlayService : Service() {
     private lateinit var workView: LinearLayout
     private lateinit var tasksContainer: LinearLayout
     private lateinit var workButton: TextView
+    private var showAllTasks = false
 
     private lateinit var usedLabel: TextView
     private lateinit var cooldownLabel: TextView
@@ -209,6 +210,7 @@ class OverlayService : Service() {
             }
             layoutParams = btnParams
             setOnClickListener {
+                showAllTasks = false
                 renderTasks()
                 countdownView.visibility = View.GONE
                 workView.visibility = View.VISIBLE
@@ -312,9 +314,26 @@ class OverlayService : Service() {
             return
         }
 
-        for (task in pendingTasks) {
-            val row = buildTaskRow(task)
-            tasksContainer.addView(row)
+        val visibleTasks = if (showAllTasks) pendingTasks else pendingTasks.take(COLLAPSED_TASK_COUNT)
+        for (task in visibleTasks) {
+            tasksContainer.addView(buildTaskRow(task))
+        }
+        
+        val hiddenCount = pendingTasks.size - visibleTasks.size
+        if (hiddenCount > 0) {
+            val showMore = TextView(this).apply {
+                text = "Show more ($hiddenCount)"
+                setTextColor(Color.parseColor(COLOR_ACCENT))
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setPadding(0, dp(12), 0, dp(12))
+                setOnClickListener {
+                    showAllTasks = true
+                    renderTasks()
+                }
+            }
+            tasksContainer.addView(showMore)
         }
     }
 
@@ -508,6 +527,7 @@ class OverlayService : Service() {
         private const val COLOR_ACCENT = "#E5484D"
         private const val COLOR_TEXT_PRIMARY = "#F4F4F5"
         private const val COLOR_TEXT_SECONDARY = "#8A8A8E"
+        private const val COLLAPSED_TASK_COUNT = 3
 
         fun start(context: Context) {
             context.startService(Intent(context, OverlayService::class.java))
