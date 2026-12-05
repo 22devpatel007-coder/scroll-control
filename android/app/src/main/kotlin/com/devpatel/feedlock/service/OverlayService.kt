@@ -47,8 +47,7 @@ class OverlayService : Service() {
     private lateinit var countdownView: LinearLayout
     private lateinit var workView: LinearLayout
     private lateinit var tasksContainer: LinearLayout
-    private lateinit var workButton: TextView
-    private var showAllTasks = false
+    private lateinit var inlineTasksContainer: LinearLayout
 
     private lateinit var usedLabel: TextView
     private lateinit var cooldownLabel: TextView
@@ -146,7 +145,7 @@ class OverlayService : Service() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             val params = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT
             )
             params.gravity = Gravity.CENTER
@@ -190,39 +189,20 @@ class OverlayService : Service() {
             gravity = Gravity.CENTER
         }
 
-        workButton = TextView(this).apply {
-            text = "Work"
-            setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
-            textSize = 16f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor(COLOR_ACCENT))
-                cornerRadius = dp(8).toFloat()
-            }
-            setPadding(dp(36), dp(12), dp(36), dp(12))
-            val btnParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(28)
-                gravity = Gravity.CENTER_HORIZONTAL
-            }
-            layoutParams = btnParams
-            setOnClickListener {
-                showAllTasks = false
-                renderTasks()
-                countdownView.visibility = View.GONE
-                workView.visibility = View.VISIBLE
-            }
-        }
 
         countdownView.addView(lockTitle)
         countdownView.addView(sessionLimitLabel)
         countdownView.addView(usedLabel)
         countdownView.addView(cooldownLabel)
         countdownView.addView(remainingLabel)
-        countdownView.addView(workButton)
+        inlineTasksContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(24) }
+        }
+        countdownView.addView(inlineTasksContainer)
 
         // 2. Work view
         workView = LinearLayout(this).apply {
@@ -284,6 +264,7 @@ class OverlayService : Service() {
             setOnClickListener {
                 workView.visibility = View.GONE
                 countdownView.visibility = View.VISIBLE
+                renderTopTasks() 
             }
         }
 
@@ -314,14 +295,31 @@ class OverlayService : Service() {
             return
         }
 
-        val visibleTasks = if (showAllTasks) pendingTasks else pendingTasks.take(COLLAPSED_TASK_COUNT)
-        for (task in visibleTasks) {
+        for (task in pendingTasks) {
             tasksContainer.addView(buildTaskRow(task))
         }
-        
-        val hiddenCount = pendingTasks.size - visibleTasks.size
+    }
+
+    private fun renderTopTasks() {
+        inlineTasksContainer.removeAllViews()
+        val pendingTasks = TodoRepository(applicationContext).getPendingSorted()
+        if (pendingTasks.isEmpty()) return
+
+        inlineTasksContainer.addView(TextView(this).apply {
+            text = "Focus Tasks"
+            setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, 0, 0, dp(8))
+        })
+
+        for (task in pendingTasks.take(COLLAPSED_TASK_COUNT)) {
+            inlineTasksContainer.addView(buildTaskRow(task))
+        }
+
+        val hiddenCount = pendingTasks.size - COLLAPSED_TASK_COUNT
         if (hiddenCount > 0) {
-            val showMore = TextView(this).apply {
+            inlineTasksContainer.addView(TextView(this).apply {
                 text = "Show more ($hiddenCount)"
                 setTextColor(Color.parseColor(COLOR_ACCENT))
                 textSize = 14f
@@ -329,11 +327,11 @@ class OverlayService : Service() {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(12), 0, dp(12))
                 setOnClickListener {
-                    showAllTasks = true
                     renderTasks()
+                    countdownView.visibility = View.GONE
+                    workView.visibility = View.VISIBLE
                 }
-            }
-            tasksContainer.addView(showMore)
+            })
         }
     }
 
@@ -438,6 +436,7 @@ class OverlayService : Service() {
                 TodoScheduler.cancel(applicationContext, task.id)
                 TodoScheduler.cancelNotification(applicationContext, task.id)
                 renderTasks()
+                renderTopTasks() 
             }
         }
 
@@ -458,11 +457,12 @@ class OverlayService : Service() {
             // blocking. Stays up until MonitorForegroundService calls
             // stopOverlay() once permissions are re-granted.
             updatePermissionRevokedLabels()
-            workButton.visibility = View.GONE
+            inlineTasksContainer.visibility = View.GONE
             return
         }
 
-        workButton.visibility = View.VISIBLE
+        inlineTasksContainer.visibility = View.VISIBLE
+        renderTopTasks()
 
         if (!prefs.isCooldownActive()) {
             // Cooldown already expired (or was never active) by the time we
