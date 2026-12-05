@@ -38,7 +38,7 @@ data class SurfaceLimitConfig(
             val rawMode = map["mode"] as? String
                 ?: throw IllegalArgumentException("mode must be a string")
             val mode = try {
-                LimitMode.valueOf(rawMode)
+                LimitMode.valueOf(rawMode.uppercase())
             } catch (_: IllegalArgumentException) {
                 throw IllegalArgumentException("Invalid mode: $rawMode")
             }

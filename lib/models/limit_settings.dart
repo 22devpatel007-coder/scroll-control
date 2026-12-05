@@ -9,7 +9,7 @@ enum LimitMode {
     return LimitMode.off;
   }
 
-  String toWire() => name;
+  String toWire() => name.toUpperCase();
 }
 
 class SurfaceLimitConfig {
