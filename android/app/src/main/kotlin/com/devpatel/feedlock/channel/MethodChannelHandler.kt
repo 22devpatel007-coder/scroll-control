@@ -5,8 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.app.Activity
 import androidx.core.content.ContextCompat
+import android.provider.Settings
 import com.devpatel.feedlock.MainActivity
 import com.devpatel.feedlock.data.PrefsRepository
+import com.devpatel.feedlock.data.SettingsRepository
+import com.devpatel.feedlock.data.StatsRepository
 import com.devpatel.feedlock.data.TodoException
 import com.devpatel.feedlock.data.TodoRepository
 import com.devpatel.feedlock.reminder.TodoScheduler
@@ -190,6 +193,57 @@ class MethodChannelHandler(private val activity: Activity) : MethodChannel.Metho
             }
             "getLaunchTodoId" -> {
                 result.success(MainActivity.consumeLaunchTodoId())
+            }
+            "getDailyStats" -> {
+                try {
+                    val days = call.argument<Int>("days") ?: 7
+                    if (days !in 1..30) {
+                        result.error("INVALID_ARGS", "days must be between 1 and 30", null)
+                        return
+                    }
+                    val stats = StatsRepository(activity.applicationContext).getRecent(days)
+                    result.success(stats.map { it.toMap() })
+                } catch (e: Exception) {
+                    result.error("INTERNAL", "Internal error", null)
+                }
+            }
+            "getPauseEnabled" -> {
+                try {
+                    result.success(SettingsRepository(activity.applicationContext).isPauseEnabled())
+                } catch (e: Exception) {
+                    result.error("INTERNAL", "Internal error", null)
+                }
+            }
+            "setPauseEnabled" -> {
+                try {
+                    val enabled = call.argument<Boolean>("enabled")
+                    if (enabled == null) {
+                        result.error("INVALID_ARGS", "Missing 'enabled' argument", null)
+                        return
+                    }
+                    SettingsRepository(activity.applicationContext).setPauseEnabled(enabled)
+                    result.success(null)
+                } catch (e: Exception) {
+                    result.error("INTERNAL", "Internal error", null)
+                }
+            }
+            "isCountingEnabled" -> {
+                try {
+                    result.success(PermissionManager.isAccessibilityEnabled(activity.applicationContext))
+                } catch (e: Exception) {
+                    result.error("INTERNAL", "Internal error", null)
+                }
+            }
+            "openAccessibilitySettings" -> {
+                try {
+                    val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    activity.startActivity(intent)
+                    result.success(null)
+                } catch (e: Exception) {
+                    result.error("INTERNAL", "Failed to open accessibility settings", null)
+                }
             }
             else -> result.notImplemented()
         }
