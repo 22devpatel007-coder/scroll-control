@@ -27,7 +27,7 @@ data class DayStats(
 object StatsLogic {
     const val MAX_DURATION_MS = 86_400_000L
     const val MAX_COUNT = 100_000
-    const val RETENTION_DAYS = 30
+    const val RETENTION_DAYS = 60
     private const val DAY_KEY_PATTERN = "yyyy-MM-dd"
 
     fun clampDuration(durationMs: Long): Long =

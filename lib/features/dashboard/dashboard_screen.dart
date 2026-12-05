@@ -1,11 +1,15 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../core/channels/limits_channel.dart';
 import '../../core/channels/monitor_channel.dart';
 import '../../core/channels/stats_channel.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/daily_stats.dart';
 import '../../models/dashboard_state.dart';
+import '../../models/insights.dart';
+import '../limits/limits_screen.dart';
 import '../todo/todo_screen.dart';
+import 'insights_card.dart';
 import 'stats_card.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -20,9 +24,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   DashboardState _state = DashboardState.empty;
   List<DailyStats> _stats = const [];
+  InsightsData _insights = InsightsData.empty();
   bool _countingEnabled = false;
   bool _pauseEnabled = true;
   String? _statsError;
+  String? _insightsError;
   Timer? _pollTimer;
   bool _loading = true;
 
@@ -54,6 +60,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
 
     await _fetchStatsAndSettings();
+    await _fetchInsights();
+  }
+
+  Future<void> _fetchInsights() async {
+    try {
+      final insights = await LimitsChannel.instance.getInsights();
+      if (!mounted) return;
+      setState(() {
+        _insights = insights;
+        _insightsError = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _insightsError = e.toString();
+      });
+    }
   }
 
   Future<void> _fetchStatsAndSettings() async {
@@ -118,6 +141,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
           'FeedLock Dashboard',
           style: TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.bold),
         ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.tune, color: AppTheme.textPrimary),
+            tooltip: 'Scroll Limits',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const LimitsScreen()),
+              );
+            },
+          ),
+        ],
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: AppTheme.accent))
@@ -151,6 +186,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           : 'No Cooldown',
                       borderColor:
                           _state.isCooldownActive ? AppTheme.accent : AppTheme.border,
+                    ),
+                    const SizedBox(height: 12),
+                    InsightsCard(
+                      insights: _insights,
+                      errorMessage: _insightsError,
+                      onRetry: _fetchInsights,
                     ),
                     const SizedBox(height: 12),
                     StatsCard(
@@ -192,6 +233,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const LimitsScreen(),
+                            ),
+                          );
+                        },
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: AppTheme.border),
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: const Text(
+                          'Scroll Limits',
+                          style: TextStyle(
+                            color: AppTheme.textPrimary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton(
