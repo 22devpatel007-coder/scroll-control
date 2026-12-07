@@ -3,7 +3,6 @@ package com.devpatel.feedlock.channel
 import android.app.Activity
 import android.app.AlarmManager
 import android.app.AppOpsManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -12,7 +11,6 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import com.devpatel.feedlock.service.InstagramAccessibilityService
 
 /**
  * Central authority for checking/requesting permissions.
@@ -44,35 +42,6 @@ object PermissionManager {
             Settings.canDrawOverlays(context) &&
             isIgnoringBatteryOptimizations(context) &&
             hasNotificationPermission(context)
-
-    /**
-     * Returns whether Feedlock's optional Instagram counting accessibility service is enabled.
-     * Deliberately excluded from [allGranted] so monitoring never depends on it.
-     */
-    fun isAccessibilityEnabled(context: Context): Boolean {
-        return try {
-            val enabled = Settings.Secure.getInt(
-                context.contentResolver,
-                Settings.Secure.ACCESSIBILITY_ENABLED,
-                0
-            )
-            if (enabled != 1) return false
-
-            val enabledServices = Settings.Secure.getString(
-                context.contentResolver,
-                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-            ) ?: return false
-
-            val expected = ComponentName(context, InstagramAccessibilityService::class.java)
-            val expectedFlat = expected.flattenToString()
-            enabledServices.split(':').any { entry ->
-                entry.equals(expectedFlat, ignoreCase = true) ||
-                    ComponentName.unflattenFromString(entry) == expected
-            }
-        } catch (_: Exception) {
-            false
-        }
-    }
 
     /** Opens the correct settings screen/dialog for the given permission type. */
     fun request(activity: Activity, type: String) {

@@ -25,7 +25,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   DashboardState _state = DashboardState.empty;
   List<DailyStats> _stats = const [];
   InsightsData _insights = InsightsData.empty();
-  bool _countingEnabled = false;
   bool _pauseEnabled = true;
   String? _statsError;
   String? _insightsError;
@@ -83,14 +82,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
     try {
       final results = await Future.wait<Object?>([
         StatsChannel.instance.getDailyStats(days: 7),
-        StatsChannel.instance.isCountingEnabled(),
         StatsChannel.instance.getPauseEnabled(),
       ]);
       if (!mounted) return;
       setState(() {
         _stats = results[0] as List<DailyStats>;
-        _countingEnabled = results[1] as bool;
-        _pauseEnabled = results[2] as bool;
+        _pauseEnabled = results[1] as bool;
         _statsError = null;
       });
     } catch (e) {
@@ -112,15 +109,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _pauseEnabled = previous;
         _statsError = e.toString();
       });
-    }
-  }
-
-  Future<void> _openAccessibilitySettings() async {
-    try {
-      await StatsChannel.instance.openAccessibilitySettings();
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _statsError = e.toString());
     }
   }
 
@@ -196,10 +184,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     const SizedBox(height: 12),
                     StatsCard(
                       stats: _stats,
-                      countingEnabled: _countingEnabled,
                       errorMessage: _statsError,
                       onRetry: _fetchStatsAndSettings,
-                      onEnableCounting: _openAccessibilitySettings,
                     ),
                     const SizedBox(height: 12),
                     Container(

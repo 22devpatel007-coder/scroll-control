@@ -6,13 +6,11 @@ import org.junit.Test
 
 class InsightsLogicTest {
 
-    private fun day(key: String, minutes: Int, opens: Int = 1, reels: Int = 0, posts: Int = 0): DayStats =
+    private fun day(key: String, minutes: Int, opens: Int = 1): DayStats =
         DayStats(
             dayKey = key,
             opens = opens,
-            scrollMillis = minutes * 60_000L,
-            reels = reels,
-            posts = posts
+            scrollMillis = minutes * 60_000L
         )
 
     @Test
@@ -24,10 +22,6 @@ class InsightsLogicTest {
         assertEquals(60, summary.goalMinutes)
         assertEquals(1, summary.streakDays)
         assertNull(summary.timeSavedMinutes)
-        assertEquals(0, summary.reelsUsed)
-        assertEquals(10, summary.reelsLimit)
-        assertEquals(0, summary.postsUsed)
-        assertEquals(30, summary.postsLimit)
     }
 
     @Test
@@ -36,14 +30,12 @@ class InsightsLogicTest {
         val recent = listOf(
             day("2026-04-08", minutes = 0, opens = 0),
             day("2026-04-09", minutes = 40, opens = 2),
-            day("2026-04-10", minutes = 25, opens = 1, reels = 4, posts = 9)
+            day("2026-04-10", minutes = 25, opens = 1)
         )
         val summary = InsightsLogic.compute(recent, settings, "2026-04-10")
 
         assertNull(summary.timeSavedMinutes)
         assertEquals(25, summary.todayMinutes)
-        assertEquals(4, summary.reelsUsed)
-        assertEquals(9, summary.postsUsed)
         assertEquals(3, summary.streakDays)
     }
 

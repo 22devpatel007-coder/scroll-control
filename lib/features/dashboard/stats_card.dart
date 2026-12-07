@@ -3,30 +3,20 @@ import '../../core/theme/app_theme.dart';
 import '../../models/daily_stats.dart';
 
 class StatsCard extends StatelessWidget {
-  static const int _highUsageThresholdMillis = 5 * 60 * 1000;
-
   final List<DailyStats> stats;
-  final bool countingEnabled;
   final String? errorMessage;
   final VoidCallback onRetry;
-  final VoidCallback onEnableCounting;
 
   const StatsCard({
     super.key,
     required this.stats,
-    required this.countingEnabled,
     required this.errorMessage,
     required this.onRetry,
-    required this.onEnableCounting,
   });
 
   @override
   Widget build(BuildContext context) {
     final today = stats.isNotEmpty ? stats.last : DailyStats.empty('');
-    final showViewIdHint = countingEnabled &&
-        today.scrollMillis >= _highUsageThresholdMillis &&
-        today.reels == 0 &&
-        today.posts == 0;
 
     return Container(
       width: double.infinity,
@@ -63,24 +53,7 @@ class StatsCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            _TodayMetrics(
-              today: today,
-              countingEnabled: countingEnabled,
-            ),
-            if (showViewIdHint) ...[
-              const SizedBox(height: 10),
-              const Text(
-                'No reels or posts counted during this session. An Instagram update may have changed view IDs.',
-                style: TextStyle(
-                  color: AppTheme.textSecondary,
-                  fontSize: 12,
-                ),
-              ),
-            ],
-            if (!countingEnabled) ...[
-              const SizedBox(height: 14),
-              _EnableCountingBox(onEnableCounting: onEnableCounting),
-            ],
+            _TodayMetrics(today: today),
             const SizedBox(height: 16),
             const Text(
               'Last 7 Days',
@@ -141,58 +114,31 @@ class _ErrorBanner extends StatelessWidget {
 
 class _TodayMetrics extends StatelessWidget {
   final DailyStats today;
-  final bool countingEnabled;
 
   const _TodayMetrics({
     required this.today,
-    required this.countingEnabled,
   });
 
   @override
   Widget build(BuildContext context) {
-    final reelsValue = countingEnabled ? '${today.reels}' : 'Not enabled';
-    final postsValue = countingEnabled ? '${today.posts}' : 'Not enabled';
-
-    return Column(
+    return Row(
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: _MetricTile(label: 'Opens', value: '${today.opens}'),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _MetricTile(
-                label: 'Scroll time',
-                value: '${today.scrollMinutes} min',
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _MetricTile(
-                label: 'Tasks done',
-                value: '${today.tasksDone}',
-              ),
-            ),
-          ],
+        Expanded(
+          child: _MetricTile(label: 'Opens', value: '${today.opens}'),
         ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: _MetricTile(
-                label: 'Reels (approx)',
-                value: reelsValue,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _MetricTile(
-                label: 'Posts (approx)',
-                value: postsValue,
-              ),
-            ),
-          ],
+        const SizedBox(width: 8),
+        Expanded(
+          child: _MetricTile(
+            label: 'Scroll time',
+            value: '${today.scrollMinutes} min',
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _MetricTile(
+            label: 'Tasks done',
+            value: '${today.tasksDone}',
+          ),
         ),
       ],
     );
@@ -235,59 +181,6 @@ class _MetricTile extends StatelessWidget {
               fontSize: 14,
               fontWeight: FontWeight.w600,
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _EnableCountingBox extends StatelessWidget {
-  final VoidCallback onEnableCounting;
-
-  const _EnableCountingBox({required this.onEnableCounting});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppTheme.background,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppTheme.border, width: 1),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Enable reel and post counting',
-            style: TextStyle(
-              color: AppTheme.textPrimary,
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Optional accessibility service counts reels and posts only. On Android 13+ sideloaded builds, open App info -> three dots -> Allow restricted settings first.',
-            style: TextStyle(
-              color: AppTheme.textSecondary,
-              fontSize: 12,
-            ),
-          ),
-          const SizedBox(height: 10),
-          OutlinedButton(
-            onPressed: onEnableCounting,
-            style: OutlinedButton.styleFrom(
-              side: const BorderSide(color: AppTheme.border),
-              foregroundColor: AppTheme.textPrimary,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            child: const Text('Open Accessibility Settings'),
           ),
         ],
       ),

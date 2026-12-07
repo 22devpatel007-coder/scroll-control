@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.app.Activity
 import androidx.core.content.ContextCompat
-import android.provider.Settings
 import com.devpatel.feedlock.MainActivity
 import com.devpatel.feedlock.data.InsightsLogic
 import com.devpatel.feedlock.data.LimitSettings
@@ -229,24 +228,6 @@ class MethodChannelHandler(private val activity: Activity) : MethodChannel.Metho
                     result.success(null)
                 } catch (e: Exception) {
                     result.error("INTERNAL", "Internal error", null)
-                }
-            }
-            "isCountingEnabled" -> {
-                try {
-                    result.success(PermissionManager.isAccessibilityEnabled(activity.applicationContext))
-                } catch (e: Exception) {
-                    result.error("INTERNAL", "Internal error", null)
-                }
-            }
-            "openAccessibilitySettings" -> {
-                try {
-                    val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    activity.startActivity(intent)
-                    result.success(null)
-                } catch (e: Exception) {
-                    result.error("INTERNAL", "Failed to open accessibility settings", null)
                 }
             }
             "getLimitSettings" -> {
