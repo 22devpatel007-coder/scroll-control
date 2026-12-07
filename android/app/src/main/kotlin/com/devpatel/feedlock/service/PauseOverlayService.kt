@@ -169,7 +169,7 @@ class PauseOverlayService : Service() {
         val header = TextView(this).apply {
             text = "Take a moment"
             setTextColor(Color.parseColor(COLOR_TEXT_SECONDARY))
-            textSize = 14f
+            textSize = 13f
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(12))
         }
@@ -178,9 +178,9 @@ class PauseOverlayService : Service() {
 
         val doTaskButton = createButton(
             label = "Do this task",
-            fillColor = COLOR_ACCENT,
+            fillColor = COLOR_TEXT_PRIMARY,
             borderColor = null,
-            textColor = COLOR_TEXT_PRIMARY
+            textColor = COLOR_TEXT_ON_LIGHT
         ).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -196,7 +196,7 @@ class PauseOverlayService : Service() {
 
         continueButton = createButton(
             label = "Continue (10s)",
-            fillColor = COLOR_SURFACE,
+            fillColor = null,
             borderColor = COLOR_BORDER,
             textColor = COLOR_TEXT_SECONDARY
         ).apply {
@@ -237,7 +237,7 @@ class PauseOverlayService : Service() {
         val header = TextView(this).apply {
             text = "Focus Task"
             setTextColor(Color.parseColor(COLOR_TEXT_SECONDARY))
-            textSize = 14f
+            textSize = 13f
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(12))
         }
@@ -246,9 +246,9 @@ class PauseOverlayService : Service() {
 
         val doneButton = createButton(
             label = "Done",
-            fillColor = COLOR_ACCENT,
+            fillColor = COLOR_TEXT_PRIMARY,
             borderColor = null,
-            textColor = COLOR_TEXT_PRIMARY
+            textColor = COLOR_TEXT_ON_LIGHT
         ).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -263,7 +263,7 @@ class PauseOverlayService : Service() {
 
         val backButton = createButton(
             label = "Back",
-            fillColor = COLOR_SURFACE,
+            fillColor = null,
             borderColor = COLOR_BORDER,
             textColor = COLOR_TEXT_PRIMARY
         ).apply {
@@ -289,35 +289,49 @@ class PauseOverlayService : Service() {
     private fun buildTaskTitleCard(title: String): LinearLayout {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            minimumHeight = dp(56)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor(COLOR_SURFACE))
-                setStroke(dp(1), Color.parseColor(COLOR_BORDER))
-                cornerRadius = dp(10).toFloat()
-            }
-            setPadding(dp(18), dp(18), dp(18), dp(18))
+        }
+
+        val topDivider = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(1)
+            )
+            setBackgroundColor(Color.parseColor(COLOR_DIVIDER))
         }
 
         val titleView = TextView(this).apply {
             text = title
             setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
-            textSize = 18f
+            textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(12), dp(18), dp(12), dp(18))
         }
 
+        val bottomDivider = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(1)
+            )
+            setBackgroundColor(Color.parseColor(COLOR_DIVIDER))
+        }
+
+        card.addView(topDivider)
         card.addView(titleView)
+        card.addView(bottomDivider)
         return card
     }
 
     private fun createButton(
         label: String,
-        fillColor: String,
+        fillColor: String?,
         borderColor: String?,
         textColor: String
     ): TextView {
@@ -327,12 +341,13 @@ class PauseOverlayService : Service() {
             textSize = 16f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
+            minHeight = dp(52)
             background = GradientDrawable().apply {
-                setColor(Color.parseColor(fillColor))
+                setColor(if (fillColor != null) Color.parseColor(fillColor) else Color.TRANSPARENT)
                 if (borderColor != null) {
                     setStroke(dp(1), Color.parseColor(borderColor))
                 }
-                cornerRadius = dp(8).toFloat()
+                cornerRadius = dp(14).toFloat()
             }
             setPadding(dp(24), dp(14), dp(24), dp(14))
         }
@@ -370,11 +385,11 @@ class PauseOverlayService : Service() {
         private const val COUNTDOWN_TICK_MS = 250L
 
         private const val COLOR_BACKGROUND = "#0D0D0F"
-        private const val COLOR_SURFACE = "#18181B"
-        private const val COLOR_BORDER = "#27272A"
-        private const val COLOR_ACCENT = "#E5484D"
+        private const val COLOR_DIVIDER = "#26262B"
+        private const val COLOR_BORDER = "#34343A"
         private const val COLOR_TEXT_PRIMARY = "#F4F4F5"
-        private const val COLOR_TEXT_SECONDARY = "#8A8A8E"
+        private const val COLOR_TEXT_SECONDARY = "#A1A1A6"
+        private const val COLOR_TEXT_ON_LIGHT = "#0D0D0F"
 
         fun start(context: Context) {
             context.startService(Intent(context, PauseOverlayService::class.java))

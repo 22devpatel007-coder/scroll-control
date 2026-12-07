@@ -10,7 +10,9 @@ class TodoChannel {
 
   Future<List<TodoItem>> getTodos() async {
     final result = await _channel.invokeMethod<List<dynamic>>('getTodos');
-    if (result == null) return [];
+    if (result == null) {
+      throw TodoChannelException('getTodos failed: null response');
+    }
     return result
         .whereType<Map<dynamic, dynamic>>()
         .map((m) => TodoItem.fromMap(m))
@@ -31,7 +33,10 @@ class TodoChannel {
     );
     final result =
         await _channel.invokeMethod<Map<dynamic, dynamic>>('addTodo', args);
-    return TodoItem.fromMap(result ?? {});
+    if (result == null) {
+      throw TodoChannelException('addTodo failed: null response');
+    }
+    return TodoItem.fromMap(result);
   }
 
   Future<TodoItem> updateTodo({
@@ -52,13 +57,19 @@ class TodoChannel {
     );
     final result =
         await _channel.invokeMethod<Map<dynamic, dynamic>>('updateTodo', args);
-    return TodoItem.fromMap(result ?? {});
+    if (result == null) {
+      throw TodoChannelException('updateTodo failed: null response');
+    }
+    return TodoItem.fromMap(result);
   }
 
   Future<bool> deleteTodo(String id) async {
     final result =
         await _channel.invokeMethod<bool>('deleteTodo', {'id': id});
-    return result ?? true;
+    if (result == null) {
+      throw TodoChannelException('deleteTodo failed: null response');
+    }
+    return result;
   }
 
   Future<TodoItem> setTodoDone({
@@ -69,12 +80,18 @@ class TodoChannel {
       'setTodoDone',
       {'id': id, 'done': done},
     );
-    return TodoItem.fromMap(result ?? {});
+    if (result == null) {
+      throw TodoChannelException('setTodoDone failed: null response');
+    }
+    return TodoItem.fromMap(result);
   }
 
   Future<int> clearDoneTodos() async {
     final result = await _channel.invokeMethod<int>('clearDoneTodos');
-    return result ?? 0;
+    if (result == null) {
+      throw TodoChannelException('clearDoneTodos failed: null response');
+    }
+    return result;
   }
 
   Future<String?> getLaunchTodoId() async {
@@ -82,6 +99,9 @@ class TodoChannel {
   }
 
   static String mapError(dynamic error) {
+    if (error is TodoChannelException) {
+      return error.message;
+    }
     if (error is PlatformException) {
       switch (error.code) {
         case 'INVALID_TITLE':
@@ -102,4 +122,12 @@ class TodoChannel {
     }
     return error?.toString() ?? 'An unexpected error occurred.';
   }
+}
+
+class TodoChannelException implements Exception {
+  final String message;
+  TodoChannelException(this.message);
+
+  @override
+  String toString() => 'TodoChannelException: $message';
 }

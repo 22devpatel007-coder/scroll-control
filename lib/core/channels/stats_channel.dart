@@ -16,7 +16,9 @@ class StatsChannel {
         'getDailyStats',
         {'days': days},
       );
-      if (result == null) return [];
+      if (result == null) {
+        throw StatsChannelException('getDailyStats failed: null response');
+      }
       return result
           .whereType<Map<Object?, Object?>>()
           .map(DailyStats.fromMap)
@@ -31,7 +33,10 @@ class StatsChannel {
   Future<bool> getPauseEnabled() async {
     try {
       final result = await _channel.invokeMethod<bool>('getPauseEnabled');
-      return result ?? true;
+      if (result == null) {
+        throw StatsChannelException('getPauseEnabled failed: null response');
+      }
+      return result;
     } on PlatformException catch (e) {
       throw StatsChannelException(_mapError('getPauseEnabled', e));
     }

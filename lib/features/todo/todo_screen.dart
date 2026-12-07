@@ -1,14 +1,23 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../core/channels/permission_channel.dart';
 import '../../core/channels/todo_channel.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/app_chip.dart';
+import '../../core/widgets/list_row.dart';
+import '../../core/widgets/section_header.dart';
 import '../../models/todo_item.dart';
 import 'todo_edit_sheet.dart';
 
 class TodoScreen extends StatefulWidget {
   final ValueNotifier<String?>? launchIdNotifier;
+  final ValueNotifier<int>? addTaskTrigger;
 
-  const TodoScreen({super.key, this.launchIdNotifier});
+  const TodoScreen({
+    super.key,
+    this.launchIdNotifier,
+    this.addTaskTrigger,
+  });
 
   @override
   State<TodoScreen> createState() => _TodoScreenState();
@@ -17,6 +26,9 @@ class TodoScreen extends StatefulWidget {
 class _TodoScreenState extends State<TodoScreen> with WidgetsBindingObserver {
   List<TodoItem> _todos = [];
   bool _loading = true;
+  bool _loadError = false;
+  bool _pollErrorShown = false;
+  bool _notificationsEnabled = true;
   Timer? _pollingTimer;
   bool _isSheetOrDialogOpen = false;
   String? _pendingOpenId;
@@ -26,7 +38,9 @@ class _TodoScreenState extends State<TodoScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.launchIdNotifier?.addListener(_onLaunchIdChanged);
+    widget.addTaskTrigger?.addListener(_onAddTaskTriggered);
     _checkInitialLaunchId();
+    _checkNotifications();
     _loadTodos();
     _startPolling();
   }
@@ -35,6 +49,7 @@ class _TodoScreenState extends State<TodoScreen> with WidgetsBindingObserver {
   void dispose() {
     _stopPolling();
     widget.launchIdNotifier?.removeListener(_onLaunchIdChanged);
+    widget.addTaskTrigger?.removeListener(_onAddTaskTriggered);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -42,18 +57,31 @@ class _TodoScreenState extends State<TodoScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _checkNotifications();
       _loadTodos();
       _startPolling();
       if (widget.launchIdNotifier == null) {
-        TodoChannel.instance.getLaunchTodoId().then((id) {
-          if (id != null && mounted) {
-            _onReceivedLaunchId(id);
-          }
-        });
+        _fetchLaunchTodoId();
       }
     } else if (state == AppLifecycleState.paused) {
       _stopPolling();
     }
+  }
+
+  Future<void> _checkNotifications() async {
+    try {
+      final enabled = await PermissionChannel.isNotificationEnabled();
+      if (mounted) {
+        setState(() => _notificationsEnabled = enabled);
+      }
+    } catch (_) {
+      _showPlainError("Couldn't check notification settings. Please try again.");
+    }
+  }
+
+  void _onAddTaskTriggered() {
+    if (!mounted || _isSheetOrDialogOpen) return;
+    _openEditSheet();
   }
 
   void _checkInitialLaunchId() {
@@ -62,11 +90,18 @@ class _TodoScreenState extends State<TodoScreen> with WidgetsBindingObserver {
       widget.launchIdNotifier?.value = null;
       _pendingOpenId = id;
     } else if (widget.launchIdNotifier == null) {
-      TodoChannel.instance.getLaunchTodoId().then((id) {
-        if (id != null && mounted) {
-          _onReceivedLaunchId(id);
-        }
-      });
+      _fetchLaunchTodoId();
+    }
+  }
+
+  Future<void> _fetchLaunchTodoId() async {
+    try {
+      final id = await TodoChannel.instance.getLaunchTodoId();
+      if (id != null && mounted) {
+        _onReceivedLaunchId(id);
+      }
+    } catch (_) {
+      _showPlainError("Couldn't load your tasks. Please try again.");
     }
   }
 
@@ -109,13 +144,18 @@ class _TodoScreenState extends State<TodoScreen> with WidgetsBindingObserver {
     try {
       final latest = await TodoChannel.instance.getTodos();
       if (!mounted || _isSheetOrDialogOpen) return;
-      if (_hasListChanged(_todos, latest)) {
+      _pollErrorShown = false;
+      if (_loadError || _hasListChanged(_todos, latest)) {
         setState(() {
           _todos = latest;
+          _loadError = false;
         });
       }
     } catch (_) {
-      // Ignore background poll errors
+      if (!_pollErrorShown) {
+        _pollErrorShown = true;
+        _showPlainError("Couldn't load your tasks. Please try again.");
+      }
     }
   }
 
@@ -143,6 +183,8 @@ class _TodoScreenState extends State<TodoScreen> with WidgetsBindingObserver {
       setState(() {
         _todos = todos;
         _loading = false;
+        _loadError = false;
+        _pollErrorShown = false;
       });
       if (_pendingOpenId != null) {
         final id = _pendingOpenId!;
@@ -154,14 +196,26 @@ class _TodoScreenState extends State<TodoScreen> with WidgetsBindingObserver {
           });
         }
       }
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
-      setState(() => _loading = false);
-      _showError(e);
+      setState(() {
+        _loading = false;
+        _loadError = _todos.isEmpty;
+      });
+      _showPlainError("Couldn't load your tasks. Please try again.");
     }
   }
 
-  Future<void> _toggleDone(TodoItem todo, bool done) async {
+  void _retryLoad() {
+    setState(() {
+      _loading = true;
+      _loadError = false;
+    });
+    _loadTodos();
+    _startPolling();
+  }
+
+  Future<void> _toggleDone(TodoItem todo, bool done, {bool allowUndo = true}) async {
     try {
       final updated =
           await TodoChannel.instance.setTodoDone(id: todo.id, done: done);
@@ -173,8 +227,31 @@ class _TodoScreenState extends State<TodoScreen> with WidgetsBindingObserver {
         }
       });
       _loadTodos();
-    } catch (e) {
-      _showError(e);
+
+      if (done && allowUndo) {
+        final messenger = ScaffoldMessenger.of(context);
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 5),
+            margin: const EdgeInsets.fromLTRB(
+              AppTheme.screenPaddingH,
+              0,
+              AppTheme.screenPaddingH,
+              AppTheme.buttonHeight + AppTheme.space16 + AppTheme.space12,
+            ),
+            content: const Text('Task completed'),
+            action: SnackBarAction(
+              label: 'Undo',
+              onPressed: () {
+                _toggleDone(todo, false, allowUndo: false);
+              },
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      _showPlainError("Couldn't save the task. Please try again.");
     }
   }
 
@@ -186,44 +263,45 @@ class _TodoScreenState extends State<TodoScreen> with WidgetsBindingObserver {
 
     try {
       await TodoChannel.instance.deleteTodo(id);
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         setState(() => _todos = originalTodos);
-        _showError(e);
+        _showPlainError("Couldn't save the task. Please try again.");
       }
     }
   }
 
-  Future<void> _confirmDelete(TodoItem todo) async {
+  Future<bool> _showDeleteDialog() async {
     _isSheetOrDialogOpen = true;
     try {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          backgroundColor: AppTheme.surface,
-          title: const Text(
-            'Delete this task?',
-            style: TextStyle(color: AppTheme.textPrimary),
-          ),
+          title: Text('Delete this task?', style: AppTheme.title),
+          content: Text("This can't be undone.", style: AppTheme.body),
           actions: [
-            TextButton(
+            OutlinedButton(
               onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Cancel',
-                  style: TextStyle(color: AppTheme.textSecondary)),
+              child: const Text('Cancel'),
             ),
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(true),
-              child:
-                  const Text('Delete', style: TextStyle(color: AppTheme.accent)),
+              style: TextButton.styleFrom(foregroundColor: AppTheme.dangerText),
+              child: const Text('Delete'),
             ),
           ],
         ),
       );
-      if (confirmed == true && mounted) {
-        _deleteTodo(todo.id);
-      }
+      return confirmed == true;
     } finally {
       _isSheetOrDialogOpen = false;
+    }
+  }
+
+  Future<void> _confirmDelete(TodoItem todo) async {
+    final confirmed = await _showDeleteDialog();
+    if (confirmed && mounted) {
+      await _deleteTodo(todo.id);
     }
   }
 
@@ -233,21 +311,17 @@ class _TodoScreenState extends State<TodoScreen> with WidgetsBindingObserver {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          backgroundColor: AppTheme.surface,
-          title: const Text(
-            'Clear completed tasks?',
-            style: TextStyle(color: AppTheme.textPrimary),
-          ),
+          title: Text('Clear completed tasks?', style: AppTheme.title),
+          content: Text("This can't be undone.", style: AppTheme.body),
           actions: [
-            TextButton(
+            OutlinedButton(
               onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Cancel',
-                  style: TextStyle(color: AppTheme.textSecondary)),
+              child: const Text('Cancel'),
             ),
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(true),
-              child:
-                  const Text('Clear', style: TextStyle(color: AppTheme.accent)),
+              style: TextButton.styleFrom(foregroundColor: AppTheme.dangerText),
+              child: const Text('Clear'),
             ),
           ],
         ),
@@ -256,8 +330,8 @@ class _TodoScreenState extends State<TodoScreen> with WidgetsBindingObserver {
         try {
           await TodoChannel.instance.clearDoneTodos();
           _loadTodos();
-        } catch (e) {
-          _showError(e);
+        } catch (_) {
+          _showPlainError("Couldn't save the task. Please try again.");
         }
       }
     } finally {
@@ -277,21 +351,38 @@ class _TodoScreenState extends State<TodoScreen> with WidgetsBindingObserver {
     }
   }
 
-  void _showError(dynamic error) {
+  void _showPlainError(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(TodoChannel.mapError(error)),
-        backgroundColor: AppTheme.surface,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 5),
+          margin: const EdgeInsets.fromLTRB(
+            AppTheme.screenPaddingH,
+            0,
+            AppTheme.screenPaddingH,
+            AppTheme.buttonHeight + AppTheme.space16 + AppTheme.space12,
+          ),
+          content: Text(message),
+        ),
+      );
   }
 
   String _formatDue(DateTime dt) {
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
     final month = months[dt.month - 1];
     final day = dt.day;
@@ -303,209 +394,300 @@ class _TodoScreenState extends State<TodoScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final openCount = _todos.where((t) => !t.done).length;
+    final sectionTitle = openCount == 0 ? 'Nothing to do' : '$openCount to do';
+
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        backgroundColor: AppTheme.background,
-        elevation: 0,
-        title: const Text(
-          'Focus Tasks',
-          style: TextStyle(
-            color: AppTheme.textPrimary,
-            fontWeight: FontWeight.bold,
-          ),
+      body: SafeArea(
+        child: Stack(
+          children: [
+            _loading
+                ? const Center(
+                    child: CircularProgressIndicator(
+                      color: AppTheme.textSecondary,
+                    ),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppTheme.screenPaddingH,
+                      AppTheme.screenPaddingTop,
+                      AppTheme.screenPaddingH,
+                      AppTheme.buttonHeight + AppTheme.space24 * 2,
+                    ),
+                    children: [
+                      _buildHeader(),
+                      if (!_notificationsEnabled) ...[
+                        const SizedBox(height: AppTheme.space20),
+                        _RemindersBanner(
+                          onTurnOn: () async {
+                            try {
+                              await PermissionChannel.openNotificationSettings();
+                              await _checkNotifications();
+                            } catch (_) {
+                              _showPlainError(
+                                "Couldn't open notification settings. Please try again.",
+                              );
+                            }
+                          },
+                        ),
+                      ],
+                      const SizedBox(height: AppTheme.space24),
+                      if (_loadError) ...[
+                        Text(
+                          "Couldn't load your tasks.",
+                          style: AppTheme.body.copyWith(
+                            color: AppTheme.dangerText,
+                          ),
+                        ),
+                        const SizedBox(height: AppTheme.space12),
+                        OutlinedButton(
+                          onPressed: _retryLoad,
+                          child: const Text('Retry'),
+                        ),
+                      ] else if (_todos.isEmpty)
+                        Text(
+                          'No tasks yet.',
+                          style: AppTheme.body.copyWith(
+                            color: AppTheme.textSecondary,
+                          ),
+                        )
+                      else ...[
+                        SectionHeader(title: sectionTitle),
+                        const SizedBox(height: AppTheme.space8),
+                        for (var i = 0; i < _todos.length; i++)
+                          _buildTaskItem(_todos[i], i == _todos.length - 1),
+                      ],
+                    ],
+                  ),
+            Positioned(
+              left: AppTheme.screenPaddingH,
+              right: AppTheme.screenPaddingH,
+              bottom: AppTheme.space16,
+              child: ElevatedButton.icon(
+                onPressed: () => _openEditSheet(),
+                icon: const Icon(Icons.add, size: 20),
+                label: const Text('Add task'),
+              ),
+            ),
+          ],
         ),
-        actions: [
+      ),
+    );
+  }
+
+  Widget _buildHeader() {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text('Tasks', style: AppTheme.title),
+            ),
+          ),
           if (_todos.any((t) => t.done))
             IconButton(
-              icon: const Icon(Icons.delete_sweep,
-                  color: AppTheme.textSecondary),
+              icon: const Icon(
+                Icons.delete_sweep_outlined,
+                color: AppTheme.textSecondary,
+              ),
               tooltip: 'Clear completed',
+              constraints: const BoxConstraints(
+                minWidth: AppTheme.touchTargetMin,
+                minHeight: AppTheme.touchTargetMin,
+              ),
               onPressed: _confirmClearDone,
             ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _openEditSheet(),
-        backgroundColor: AppTheme.accent,
-        foregroundColor: AppTheme.textPrimary,
-        child: const Icon(Icons.add),
+    );
+  }
+
+  Widget _buildTaskItem(TodoItem todo, bool isLast) {
+    final isOverdue = !todo.done &&
+        todo.dueAt != null &&
+        todo.dueAt!.isBefore(DateTime.now());
+
+    return Dismissible(
+      key: Key(todo.id),
+      direction: DismissDirection.endToStart,
+      confirmDismiss: (_) => _showDeleteDialog(),
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: AppTheme.space20),
+        color: AppTheme.dangerFill,
+        child: const Icon(
+          Icons.delete_outline,
+          color: AppTheme.textPrimary,
+        ),
       ),
-      body: _loading
-          ? const Center(
-              child: CircularProgressIndicator(color: AppTheme.accent),
-            )
-          : _todos.isEmpty
-              ? const Center(
-                  child: Text(
-                    'No tasks yet',
-                    style: TextStyle(
-                      color: AppTheme.textSecondary,
-                      fontSize: 16,
+      onDismissed: (_) => _deleteTodo(todo.id),
+      child: ListRow(
+        minHeight: 56,
+        isLast: isLast,
+        onTap: () => _openEditSheet(todo),
+        child: Row(
+          children: [
+            Semantics(
+              button: true,
+              label: todo.done
+                  ? 'Mark ${todo.title} not done'
+                  : 'Complete ${todo.title}',
+              child: InkWell(
+                onTap: () => _toggleDone(todo, !todo.done),
+                customBorder: const CircleBorder(),
+                child: SizedBox(
+                  width: AppTheme.touchTargetMin,
+                  height: AppTheme.touchTargetMin,
+                  child: Center(
+                    child: Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: todo.done
+                              ? AppTheme.success
+                              : AppTheme.textSecondary,
+                          width: 2,
+                        ),
+                      ),
+                      child: todo.done
+                          ? const Icon(
+                              Icons.check,
+                              size: 14,
+                              color: AppTheme.success,
+                            )
+                          : null,
                     ),
                   ),
-                )
-              : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
-                  itemCount: _todos.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 8),
-                  itemBuilder: (context, index) {
-                    final todo = _todos[index];
-                    final isOverdue = !todo.done &&
-                        todo.dueAt != null &&
-                        todo.dueAt!.isBefore(DateTime.now());
-
-                    return Dismissible(
-                      key: Key(todo.id),
-                      direction: DismissDirection.endToStart,
-                      background: Container(
-                        alignment: Alignment.centerRight,
-                        padding: const EdgeInsets.only(right: 20),
-                        decoration: BoxDecoration(
-                          color: AppTheme.accent,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          Icons.delete_outline,
-                          color: AppTheme.textPrimary,
-                        ),
-                      ),
-                      onDismissed: (_) => _deleteTodo(todo.id),
-                      child: Card(
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () => _openEditSheet(todo),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 12,
-                            ),
-                            child: Row(
-                              children: [
-                                Checkbox(
-                                  value: todo.done,
-                                  activeColor: AppTheme.accent,
-                                  checkColor: AppTheme.textPrimary,
-                                  onChanged: (val) {
-                                    if (val != null) {
-                                      _toggleDone(todo, val);
-                                    }
-                                  },
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        todo.title,
-                                        style: TextStyle(
-                                          color: todo.done
-                                              ? AppTheme.textSecondary
-                                              : AppTheme.textPrimary,
-                                          fontSize: 16,
-                                          decoration: todo.done
-                                              ? TextDecoration.lineThrough
-                                              : null,
-                                        ),
-                                      ),
-                                      if (todo.description.trim().isNotEmpty) ...[
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          todo.description.trim(),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            color: AppTheme.textSecondary,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                      ],
-                                      if (todo.dueAt != null) ...[
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          _formatDue(todo.dueAt!),
-                                          style: TextStyle(
-                                            color: isOverdue
-                                                ? AppTheme.accent
-                                                : AppTheme.textSecondary,
-                                            fontSize: 12,
-                                            fontWeight: isOverdue
-                                                ? FontWeight.w600
-                                                : FontWeight.normal,
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                _PriorityChip(priority: todo.priority),
-                                IconButton(
-                                  icon: const Icon(
-                                    Icons.delete_outline,
-                                    color: AppTheme.textSecondary,
-                                    size: 20,
-                                  ),
-                                  tooltip: 'Delete task',
-                                  onPressed: () => _confirmDelete(todo),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
                 ),
+              ),
+            ),
+            const SizedBox(width: AppTheme.space4),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    todo.title,
+                    style: AppTheme.item.copyWith(
+                      color: todo.done
+                          ? AppTheme.textSecondary
+                          : AppTheme.textPrimary,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (todo.done)
+                    Text('Done', style: AppTheme.caption)
+                  else if (todo.dueAt != null)
+                    Text(
+                      _formatDue(todo.dueAt!),
+                      style: AppTheme.caption.copyWith(
+                        color: isOverdue
+                            ? AppTheme.dangerText
+                            : AppTheme.textSecondary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppTheme.space8),
+            _priorityChip(todo.priority),
+            IconButton(
+              icon: const Icon(
+                Icons.delete_outline,
+                color: AppTheme.textSecondary,
+                size: 20,
+              ),
+              tooltip: 'Delete task',
+              constraints: const BoxConstraints(
+                minWidth: AppTheme.touchTargetMin,
+                minHeight: AppTheme.touchTargetMin,
+              ),
+              onPressed: () => _confirmDelete(todo),
+            ),
+          ],
+        ),
+      ),
     );
+  }
+
+  static Widget _priorityChip(TodoPriority priority) {
+    switch (priority) {
+      case TodoPriority.high:
+        return AppChip(label: priority.label, color: AppTheme.dangerText);
+      case TodoPriority.medium:
+        return AppChip(label: priority.label, color: AppTheme.warning);
+      case TodoPriority.low:
+        return AppChip(
+          label: priority.label,
+          color: AppTheme.textSecondary,
+          borderColor: AppTheme.mutedFill,
+        );
+    }
   }
 }
 
-class _PriorityChip extends StatelessWidget {
-  final TodoPriority priority;
+class _RemindersBanner extends StatelessWidget {
+  final VoidCallback onTurnOn;
 
-  const _PriorityChip({required this.priority});
+  const _RemindersBanner({required this.onTurnOn});
 
   @override
   Widget build(BuildContext context) {
-    Color backgroundColor;
-    Color textColor;
-    Border? border;
-
-    switch (priority) {
-      case TodoPriority.high:
-        backgroundColor = AppTheme.accent;
-        textColor = AppTheme.textPrimary;
-        border = null;
-        break;
-      case TodoPriority.medium:
-        backgroundColor = Colors.transparent;
-        textColor = AppTheme.accent;
-        border = Border.all(color: AppTheme.accent, width: 1);
-        break;
-      case TodoPriority.low:
-        backgroundColor = Colors.transparent;
-        textColor = AppTheme.textSecondary;
-        border = Border.all(color: AppTheme.textSecondary, width: 1);
-        break;
-    }
-
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppTheme.space16),
       decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(6),
-        border: border,
-      ),
-      child: Text(
-        priority.label,
-        style: TextStyle(
-          color: textColor,
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
+        borderRadius: BorderRadius.circular(AppTheme.radiusBanner),
+        border: Border.all(
+          color: AppTheme.border,
+          width: AppTheme.borderWidth,
         ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.notifications_off_outlined,
+                size: 22,
+                color: AppTheme.warning,
+              ),
+              const SizedBox(width: AppTheme.space8),
+              Expanded(
+                child: Text('Reminders are off', style: AppTheme.item),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppTheme.space8),
+          Text(
+            'Turn on notifications so Feedlock can remind you before a task is due.',
+            style: AppTheme.caption,
+          ),
+          const SizedBox(height: AppTheme.space12),
+          OutlinedButton(
+            onPressed: onTurnOn,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(
+                double.infinity,
+                AppTheme.bannerButtonHeight,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppTheme.radiusBanner),
+              ),
+            ),
+            child: const Text('Turn on notifications'),
+          ),
+        ],
       ),
     );
   }

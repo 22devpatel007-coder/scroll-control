@@ -155,8 +155,8 @@ class OverlayService : Service() {
 
         val lockTitle = TextView(this).apply {
             text = "Instagram Locked"
-            setTextColor(Color.parseColor(COLOR_ACCENT))
-            textSize = 26f
+            setTextColor(Color.parseColor(COLOR_DANGER_TEXT))
+            textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
         }
@@ -164,28 +164,28 @@ class OverlayService : Service() {
         val sessionLimitLabel = TextView(this).apply {
             text = "Session Limit Reached"
             setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
-            textSize = 16f
+            textSize = 15f
             gravity = Gravity.CENTER
             setPadding(0, dp(12), 0, dp(24))
         }
 
         usedLabel = TextView(this).apply {
             setTextColor(Color.parseColor(COLOR_TEXT_SECONDARY))
-            textSize = 16f
+            textSize = 13f
             gravity = Gravity.CENTER
         }
 
         cooldownLabel = TextView(this).apply {
             setTextColor(Color.parseColor(COLOR_TEXT_SECONDARY))
-            textSize = 16f
+            textSize = 13f
             gravity = Gravity.CENTER
             setPadding(0, dp(4), 0, dp(16))
         }
 
         remainingLabel = TextView(this).apply {
-            setTextColor(Color.parseColor(COLOR_ACCENT))
-            textSize = 32f
-            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
+            textSize = 72f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.CENTER
         }
 
@@ -218,7 +218,7 @@ class OverlayService : Service() {
         val workHeader = TextView(this).apply {
             text = "Focus Tasks"
             setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
-            textSize = 22f
+            textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setPadding(0, dp(8), 0, dp(16))
@@ -248,10 +248,11 @@ class OverlayService : Service() {
             textSize = 16f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
+            minHeight = dp(52)
             background = GradientDrawable().apply {
-                setColor(Color.parseColor(COLOR_SURFACE))
+                setColor(Color.TRANSPARENT)
                 setStroke(dp(1), Color.parseColor(COLOR_BORDER))
-                cornerRadius = dp(8).toFloat()
+                cornerRadius = dp(14).toFloat()
             }
             setPadding(dp(24), dp(14), dp(24), dp(14))
             val backParams = LinearLayout.LayoutParams(
@@ -308,7 +309,7 @@ class OverlayService : Service() {
         inlineTasksContainer.addView(TextView(this).apply {
             text = "Focus Tasks"
             setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
-            textSize = 16f
+            textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setPadding(0, 0, 0, dp(8))
         })
@@ -321,10 +322,11 @@ class OverlayService : Service() {
         if (hiddenCount > 0) {
             inlineTasksContainer.addView(TextView(this).apply {
                 text = "Show more ($hiddenCount)"
-                setTextColor(Color.parseColor(COLOR_ACCENT))
+                setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
                 textSize = 14f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
+                minHeight = dp(48)
                 setPadding(0, dp(12), 0, dp(12))
                 setOnClickListener {
                     renderTasks()
@@ -336,37 +338,59 @@ class OverlayService : Service() {
     }
 
     private fun buildTaskRow(task: Todo): View {
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val divider = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(1)
+            )
+            setBackgroundColor(Color.parseColor(COLOR_DIVIDER))
+        }
+        wrapper.addView(divider)
+
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            val params = LinearLayout.LayoutParams(
+            minimumHeight = dp(56)
+            layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                setMargins(0, 0, 0, dp(8))
-            }
-            layoutParams = params
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor(COLOR_SURFACE))
-                setStroke(dp(1), Color.parseColor(COLOR_BORDER))
-                cornerRadius = dp(8).toFloat()
-            }
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            )
+            setPadding(0, dp(12), 0, dp(12))
         }
 
         // Priority badge
-        val (priorityText, priorityColor) = when (task.priority) {
-            0 -> "HIGH" to Color.parseColor(COLOR_ACCENT)
-            1 -> "MED" to Color.parseColor(COLOR_ACCENT)
-            else -> "LOW" to Color.parseColor(COLOR_TEXT_SECONDARY)
+        val (priorityText, priorityColor, priorityBorder) = when (task.priority) {
+            0 -> Triple("High", Color.parseColor(COLOR_DANGER_TEXT), Color.parseColor(COLOR_DANGER_TEXT))
+            1 -> Triple("Medium", Color.parseColor(COLOR_WARNING), Color.parseColor(COLOR_WARNING))
+            else -> Triple("Low", Color.parseColor(COLOR_TEXT_SECONDARY), Color.parseColor(COLOR_MUTED_FILL))
         }
 
         val priorityLabel = TextView(this).apply {
             text = priorityText
             setTextColor(priorityColor)
-            textSize = 11f
+            textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, 0, dp(10), 0)
+            background = GradientDrawable().apply {
+                setColor(Color.TRANSPARENT)
+                setStroke(dp(1), priorityBorder)
+                cornerRadius = dp(999).toFloat()
+            }
+            setPadding(dp(8), dp(2), dp(8), dp(2))
+            val badgeParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginEnd = dp(10)
+            }
+            layoutParams = badgeParams
         }
 
         // Text container (title + due)
@@ -389,7 +413,7 @@ class OverlayService : Service() {
             val descView = TextView(this).apply {
                 text = task.description
                 setTextColor(Color.parseColor(COLOR_TEXT_SECONDARY))
-                textSize = 12f
+                textSize = 13f
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setPadding(0, dp(2), 0, 0)
@@ -399,13 +423,13 @@ class OverlayService : Service() {
 
         if (task.dueAtMillis != null) {
             val isOverdue = task.dueAtMillis < System.currentTimeMillis()
-            val dueColor = if (isOverdue) Color.parseColor(COLOR_ACCENT) else Color.parseColor(COLOR_TEXT_SECONDARY)
+            val dueColor = if (isOverdue) Color.parseColor(COLOR_DANGER_TEXT) else Color.parseColor(COLOR_TEXT_SECONDARY)
             val formattedDue = SimpleDateFormat("d MMM, h:mm a", Locale.US).format(Date(task.dueAtMillis))
 
             val dueView = TextView(this).apply {
                 text = formattedDue
                 setTextColor(dueColor)
-                textSize = 12f
+                textSize = 13f
                 setPadding(0, dp(3), 0, 0)
             }
             textContainer.addView(dueView)
@@ -414,13 +438,15 @@ class OverlayService : Service() {
         // Done button
         val doneBtn = TextView(this).apply {
             text = "Done"
-            setTextColor(Color.parseColor(COLOR_TEXT_PRIMARY))
+            setTextColor(Color.parseColor(COLOR_TEXT_ON_LIGHT))
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
+            minWidth = dp(48)
+            minHeight = dp(48)
             background = GradientDrawable().apply {
-                setColor(Color.parseColor(COLOR_ACCENT))
-                cornerRadius = dp(6).toFloat()
+                setColor(Color.parseColor(COLOR_TEXT_PRIMARY))
+                cornerRadius = dp(14).toFloat()
             }
             setPadding(dp(14), dp(8), dp(14), dp(8))
             val btnParams = LinearLayout.LayoutParams(
@@ -444,7 +470,8 @@ class OverlayService : Service() {
         row.addView(textContainer)
         row.addView(doneBtn)
 
-        return row
+        wrapper.addView(row)
+        return wrapper
     }
 
     // ---------- Countdown ----------
@@ -522,11 +549,14 @@ class OverlayService : Service() {
         const val REASON_PERMISSION_REVOKED = "permission_revoked"
 
         private const val COLOR_BACKGROUND = "#0D0D0F"
-        private const val COLOR_SURFACE = "#18181B"
-        private const val COLOR_BORDER = "#27272A"
-        private const val COLOR_ACCENT = "#E5484D"
+        private const val COLOR_DIVIDER = "#26262B"
+        private const val COLOR_BORDER = "#34343A"
         private const val COLOR_TEXT_PRIMARY = "#F4F4F5"
-        private const val COLOR_TEXT_SECONDARY = "#8A8A8E"
+        private const val COLOR_TEXT_SECONDARY = "#A1A1A6"
+        private const val COLOR_TEXT_ON_LIGHT = "#0D0D0F"
+        private const val COLOR_DANGER_TEXT = "#FF6369"
+        private const val COLOR_WARNING = "#F5B84B"
+        private const val COLOR_MUTED_FILL = "#6B6B72"
         private const val COLLAPSED_TASK_COUNT = 3
 
         fun start(context: Context) {

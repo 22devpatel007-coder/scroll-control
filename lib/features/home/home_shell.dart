@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/channels/todo_channel.dart';
 import '../../core/theme/app_theme.dart';
 import '../dashboard/dashboard_screen.dart';
+import '../limits/limits_screen.dart';
 import '../todo/todo_screen.dart';
 
 class HomeShell extends StatefulWidget {
@@ -15,6 +16,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _currentIndex = 0;
   late final PageController _pageController;
   final ValueNotifier<String?> _launchIdNotifier = ValueNotifier<String?>(null);
+  final ValueNotifier<int> _addTaskTrigger = ValueNotifier<int>(0);
 
   @override
   void initState() {
@@ -29,6 +31,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _pageController.dispose();
     _launchIdNotifier.dispose();
+    _addTaskTrigger.dispose();
     super.dispose();
   }
 
@@ -40,14 +43,45 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   Future<void> _checkLaunchTodoId() async {
-    final launchId = await TodoChannel.instance.getLaunchTodoId();
-    if (launchId != null && mounted) {
-      if (_currentIndex != 1) {
-        setState(() => _currentIndex = 1);
-        _pageController.jumpToPage(1);
+    try {
+      final launchId = await TodoChannel.instance.getLaunchTodoId();
+      if (launchId != null && mounted) {
+        if (_currentIndex != 1) {
+          setState(() => _currentIndex = 1);
+          _pageController.jumpToPage(1);
+        }
+        _launchIdNotifier.value = launchId;
       }
-      _launchIdNotifier.value = launchId;
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            duration: Duration(seconds: 5),
+            content: Text("Couldn't load your tasks. Please try again."),
+          ),
+        );
     }
+  }
+
+  void _openTasks() {
+    if (_currentIndex != 1) {
+      setState(() => _currentIndex = 1);
+      _pageController.jumpToPage(1);
+    }
+  }
+
+  void _addTask() {
+    _openTasks();
+    _addTaskTrigger.value++;
+  }
+
+  void _openLimits() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const LimitsScreen()),
+    );
   }
 
   @override
@@ -60,29 +94,28 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           setState(() => _currentIndex = index);
         },
         children: [
-          const DashboardScreen(),
-          TodoScreen(launchIdNotifier: _launchIdNotifier),
+          DashboardScreen(
+            onOpenTasks: _openTasks,
+            onAddTask: _addTask,
+            onOpenLimits: _openLimits,
+          ),
+          TodoScreen(
+            launchIdNotifier: _launchIdNotifier,
+            addTaskTrigger: _addTaskTrigger,
+          ),
         ],
       ),
-      bottomNavigationBar: NavigationBarTheme(
-        data: NavigationBarThemeData(
-          backgroundColor: Colors.black,
-          indicatorColor: AppTheme.accent,
-          iconTheme: WidgetStateProperty.resolveWith((states) {
-            return const IconThemeData(color: Colors.white);
-          }),
-          labelTextStyle: WidgetStateProperty.resolveWith((states) {
-            return const TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-            );
-          }),
+      bottomNavigationBar: DecoratedBox(
+        decoration: const BoxDecoration(
+          border: Border(
+            top: BorderSide(
+              color: AppTheme.divider,
+              width: AppTheme.borderWidth,
+            ),
+          ),
         ),
         child: NavigationBar(
           selectedIndex: _currentIndex,
-          backgroundColor: Colors.black,
-          indicatorColor: AppTheme.accent,
           onDestinationSelected: (index) {
             setState(() => _currentIndex = index);
             _pageController.jumpToPage(index);
@@ -93,7 +126,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               label: 'Dashboard',
             ),
             NavigationDestination(
-              icon: Icon(Icons.checklist),
+              icon: Icon(Icons.task_alt),
               label: 'Tasks',
             ),
           ],
