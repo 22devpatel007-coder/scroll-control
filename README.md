@@ -6,12 +6,15 @@ Feedlock uses Flutter for its screens and Kotlin for monitoring, task storage, r
 
 ## Screenshots
 
-<p>
-  <img src="screenshots/lock-screen.jpg" width="220" alt="Cooldown lock screen with countdown and tasks" />
-  <img src="screenshots/pause-screen.jpg" width="220" alt="10-second pause screen with top task" />
-  <img src="screenshots/dashboard.jpg" width="220" alt="Dashboard with last 7 days and tasks" />
-  <img src="screenshots/tasks.jpg" width="220" alt="Tasks screen" />
-</p>
+<table>
+  <tr>
+    <td><img src="screenshots/lock-screen.jpg" width="170" alt="Lock screen" /></td>
+    <td><img src="screenshots/pause-screen.jpg" width="170" alt="Pause screen" /></td>
+    <td><img src="screenshots/dashboard.jpg" width="170" alt="Dashboard top" /></td>
+    <td><img src="screenshots/dashboard-2.jpg" width="170" alt="Dashboard history and tasks" /></td>
+    <td><img src="screenshots/tasks.jpg" width="170" alt="Tasks" /></td>
+  </tr>
+</table>
 
 ## Features
 
