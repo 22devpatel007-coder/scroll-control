@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import '../../core/theme/app_theme.dart';
 import '../../core/channels/permission_channel.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/list_row.dart';
 
 class PermissionScreen extends StatefulWidget {
   final VoidCallback onAllGranted;
@@ -11,7 +12,8 @@ class PermissionScreen extends StatefulWidget {
   State<PermissionScreen> createState() => _PermissionScreenState();
 }
 
-class _PermissionScreenState extends State<PermissionScreen> with WidgetsBindingObserver {
+class _PermissionScreenState extends State<PermissionScreen>
+    with WidgetsBindingObserver {
   final Map<String, bool> _status = {
     for (final type in PermissionType.all) type: false,
   };
@@ -39,7 +41,6 @@ class _PermissionScreenState extends State<PermissionScreen> with WidgetsBinding
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // User may have granted a permission in Settings and returned — re-check.
     if (state == AppLifecycleState.resumed) {
       _refreshAll();
     }
@@ -58,42 +59,51 @@ class _PermissionScreenState extends State<PermissionScreen> with WidgetsBinding
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppTheme.background,
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(
+            AppTheme.screenPaddingH,
+            AppTheme.screenPaddingTop,
+            AppTheme.screenPaddingH,
+            AppTheme.space24,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Feedlock', style: Theme.of(context).textTheme.headlineMedium),
-              const SizedBox(height: 8),
+              Semantics(
+                header: true,
+                child: Text('Feedlock', style: AppTheme.title),
+              ),
+              const SizedBox(height: AppTheme.space8),
               Text(
                 'Grant all permissions to start monitoring.',
-                style: Theme.of(context).textTheme.bodyMedium,
+                style: AppTheme.caption,
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: AppTheme.space24),
               Expanded(
-                child: ListView.separated(
+                child: ListView.builder(
                   itemCount: PermissionType.all.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 12),
                   itemBuilder: (context, index) {
                     final type = PermissionType.all[index];
                     final isOptional = type == PermissionType.exactAlarm;
-                    return _PermissionRow(
-                      label: _labels[type]!,
-                      granted: _status[type]!,
-                      isOptional: isOptional,
-                      onEnable: () => PermissionChannel.request(type),
+                    return ListRow(
+                      minHeight: 56,
+                      isLast: index == PermissionType.all.length - 1,
+                      child: _PermissionRow(
+                        label: _labels[type]!,
+                        granted: _status[type]!,
+                        isOptional: isOptional,
+                        onEnable: () => PermissionChannel.request(type),
+                      ),
                     );
                   },
                 ),
               ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: _requiredGranted ? widget.onAllGranted : null,
-                  child: const Text('Continue'),
-                ),
+              const SizedBox(height: AppTheme.space16),
+              ElevatedButton(
+                onPressed: _requiredGranted ? widget.onAllGranted : null,
+                child: const Text('Continue'),
               ),
             ],
           ),
@@ -118,43 +128,52 @@ class _PermissionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            Icon(
-              granted ? Icons.check_circle : Icons.radio_button_unchecked,
-              color: granted ? AppTheme.textPrimary : AppTheme.textSecondary,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label, style: Theme.of(context).textTheme.bodyLarge),
-                  if (isOptional)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 2),
-                      child: Text(
-                        'Optional',
-                        style: TextStyle(
-                          color: AppTheme.textSecondary,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                ],
+    final String statusText;
+    final Color statusColor;
+    if (granted) {
+      statusText = 'Granted';
+      statusColor = AppTheme.success;
+    } else if (isOptional) {
+      statusText = 'Optional';
+      statusColor = AppTheme.textSecondary;
+    } else {
+      statusText = 'Required';
+      statusColor = AppTheme.dangerText;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppTheme.space12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                granted
+                    ? Icons.check_circle_outline
+                    : Icons.radio_button_unchecked,
+                size: 20,
+                color: granted ? AppTheme.success : AppTheme.textSecondary,
               ),
-            ),
-            if (!granted)
-              TextButton(
-                onPressed: onEnable,
-                child: const Text('Enable'),
+              const SizedBox(width: AppTheme.space12),
+              Expanded(
+                child: Text(label, style: AppTheme.item),
               ),
+              const SizedBox(width: AppTheme.space8),
+              Text(
+                statusText,
+                style: AppTheme.caption.copyWith(color: statusColor),
+              ),
+            ],
+          ),
+          if (!granted) ...[
+            const SizedBox(height: AppTheme.space12),
+            ElevatedButton(
+              onPressed: onEnable,
+              child: const Text('Enable'),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }

@@ -58,4 +58,21 @@ class PermissionChannel {
       // Settings screen failed to open — UI should let the user retry via the same button.
     }
   }
+
+  static Future<bool> isNotificationEnabled() async {
+    try {
+      final result = await _channel.invokeMethod<bool>('isNotificationEnabled');
+      return result ?? false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  static Future<void> openNotificationSettings() async {
+    try {
+      await _channel.invokeMethod('openNotificationSettings');
+    } on PlatformException {
+      // Settings screen failed to open — UI should let the user retry.
+    }
+  }
 }

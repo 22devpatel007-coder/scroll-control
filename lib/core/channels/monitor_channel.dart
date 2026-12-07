@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 import '../../models/dashboard_state.dart';
 
-/// Wraps the `com.yourcompany.scrollguard/monitor` MethodChannel.
+/// Wraps the `com.devpatel.feedlock/monitor` MethodChannel.
 /// Mirrors the exact case names implemented in MethodChannelHandler.kt.
 class MonitorChannel {
   MonitorChannel._();
@@ -32,7 +32,9 @@ class MonitorChannel {
       if (result is Map) {
         return DashboardState.fromMap(result);
       }
-      return DashboardState.empty;
+      throw MonitorChannelException(
+        'getDashboardState failed: invalid or null response',
+      );
     } on PlatformException catch (e) {
       throw MonitorChannelException('getDashboardState failed: ${e.message}');
     }

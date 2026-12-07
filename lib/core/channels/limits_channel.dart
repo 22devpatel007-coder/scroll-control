@@ -15,7 +15,9 @@ class LimitsChannel {
     try {
       final result =
           await _channel.invokeMethod<Map<Object?, Object?>>('getLimitSettings');
-      if (result == null) return LimitSettings.defaults();
+      if (result == null) {
+        throw LimitsChannelException('getLimitSettings failed: null response');
+      }
       return LimitSettings.fromMap(result);
     } on PlatformException catch (e) {
       throw LimitsChannelException(_mapError('getLimitSettings', e));
@@ -34,7 +36,9 @@ class LimitsChannel {
     try {
       final result =
           await _channel.invokeMethod<Map<Object?, Object?>>('getInsights');
-      if (result == null) return InsightsData.empty();
+      if (result == null) {
+        throw LimitsChannelException('getInsights failed: null response');
+      }
       return InsightsData.fromMap(result);
     } on PlatformException catch (e) {
       throw LimitsChannelException(_mapError('getInsights', e));

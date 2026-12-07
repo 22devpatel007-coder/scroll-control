@@ -14,7 +14,9 @@ class TodoEditSheet extends StatefulWidget {
       isScrollControlled: true,
       backgroundColor: AppTheme.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppTheme.radiusSheet),
+        ),
       ),
       builder: (_) => TodoEditSheet(initialTodo: todo),
     );
@@ -56,9 +58,7 @@ class _TodoEditSheetState extends State<TodoEditSheet> {
 
   bool get _isDueValid {
     if (_dueAt == null) return true;
-    // On edit, an already-past due on an unchanged task is allowed.
-    if (widget.initialTodo != null &&
-        _dueAt == widget.initialTodo!.dueAt) {
+    if (widget.initialTodo != null && _dueAt == widget.initialTodo!.dueAt) {
       return true;
     }
     return _dueAt!.isAfter(DateTime.now());
@@ -69,9 +69,8 @@ class _TodoEditSheetState extends State<TodoEditSheet> {
   Future<void> _pickDueDateTime() async {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final initialDate = _dueAt != null && _dueAt!.isAfter(today)
-        ? _dueAt!
-        : today;
+    final initialDate =
+        _dueAt != null && _dueAt!.isAfter(today) ? _dueAt! : today;
 
     final pickedDate = await showDatePicker(
       context: context,
@@ -82,7 +81,8 @@ class _TodoEditSheetState extends State<TodoEditSheet> {
         return Theme(
           data: Theme.of(context).copyWith(
             colorScheme: const ColorScheme.dark(
-              primary: AppTheme.accent,
+              primary: AppTheme.textPrimary,
+              onPrimary: AppTheme.textOnLight,
               surface: AppTheme.surface,
               onSurface: AppTheme.textPrimary,
             ),
@@ -105,7 +105,8 @@ class _TodoEditSheetState extends State<TodoEditSheet> {
         return Theme(
           data: Theme.of(context).copyWith(
             colorScheme: const ColorScheme.dark(
-              primary: AppTheme.accent,
+              primary: AppTheme.textPrimary,
+              onPrimary: AppTheme.textOnLight,
               surface: AppTheme.surface,
               onSurface: AppTheme.textPrimary,
             ),
@@ -147,8 +148,18 @@ class _TodoEditSheetState extends State<TodoEditSheet> {
 
   String _formatDue(DateTime dt) {
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
     final month = months[dt.month - 1];
     final day = dt.day;
@@ -189,10 +200,55 @@ class _TodoEditSheetState extends State<TodoEditSheet> {
       if (mounted) {
         Navigator.of(context).pop(true);
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         setState(() {
-          _errorMessage = TodoChannel.mapError(e);
+          _errorMessage = "Couldn't save the task. Please try again.";
+          _saving = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _confirmDelete() async {
+    final todo = widget.initialTodo;
+    if (todo == null || _saving) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Delete this task?', style: AppTheme.title),
+        content: Text("This can't be undone.", style: AppTheme.body),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: TextButton.styleFrom(foregroundColor: AppTheme.dangerText),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _saving = true;
+      _errorMessage = null;
+    });
+
+    try {
+      await TodoChannel.instance.deleteTodo(todo.id);
+      if (mounted) {
+        Navigator.of(context).pop(true);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = "Couldn't save the task. Please try again.";
           _saving = false;
         });
       }
@@ -205,72 +261,59 @@ class _TodoEditSheetState extends State<TodoEditSheet> {
     final isEditing = widget.initialTodo != null;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + bottomInset),
+      padding: EdgeInsets.fromLTRB(
+        AppTheme.space20,
+        AppTheme.space12,
+        AppTheme.space20,
+        AppTheme.space24 + bottomInset,
+      ),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              isEditing ? 'Edit Task' : 'New Task',
-              style: Theme.of(context).textTheme.headlineMedium,
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppTheme.mutedFill,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusChip),
+                ),
+              ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppTheme.space20),
+            Text(
+              isEditing ? 'Edit task' : 'New task',
+              style: AppTheme.title,
+            ),
+            const SizedBox(height: AppTheme.space16),
             TextField(
               controller: _titleController,
               maxLength: 100,
               autofocus: !isEditing,
               onChanged: (_) => setState(() {}),
-              style: const TextStyle(color: AppTheme.textPrimary),
+              style: AppTheme.body,
               decoration: InputDecoration(
                 labelText: 'Title',
-                labelStyle: const TextStyle(color: AppTheme.textSecondary),
-                counterStyle: const TextStyle(color: AppTheme.textSecondary),
-                filled: true,
-                fillColor: AppTheme.background,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: AppTheme.border),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: AppTheme.accent),
-                ),
+                counterStyle: AppTheme.caption,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppTheme.space12),
             TextField(
               controller: _descController,
               maxLength: 500,
               minLines: 2,
               maxLines: 4,
-              style: const TextStyle(color: AppTheme.textPrimary),
+              style: AppTheme.body,
               decoration: InputDecoration(
                 labelText: 'Description (optional)',
-                labelStyle: const TextStyle(color: AppTheme.textSecondary),
-                counterStyle: const TextStyle(color: AppTheme.textSecondary),
-                filled: true,
-                fillColor: AppTheme.background,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: AppTheme.border),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: AppTheme.accent),
-                ),
+                counterStyle: AppTheme.caption,
               ),
             ),
-            const SizedBox(height: 12),
-            const Text(
-              'Priority',
-              style: TextStyle(
-                color: AppTheme.textSecondary,
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppTheme.space12),
+            Text('Priority', style: AppTheme.caption),
+            const SizedBox(height: AppTheme.space8),
             SegmentedButton<TodoPriority>(
               segments: const [
                 ButtonSegment(
@@ -293,66 +336,65 @@ class _TodoEditSheetState extends State<TodoEditSheet> {
               style: ButtonStyle(
                 backgroundColor: WidgetStateProperty.resolveWith((states) {
                   if (states.contains(WidgetState.selected)) {
-                    return AppTheme.accent;
+                    return AppTheme.textPrimary;
                   }
-                  return AppTheme.background;
+                  return AppTheme.raised;
                 }),
                 foregroundColor: WidgetStateProperty.resolveWith((states) {
+                  if (states.contains(WidgetState.selected)) {
+                    return AppTheme.textOnLight;
+                  }
                   return AppTheme.textPrimary;
                 }),
+                side: const WidgetStatePropertyAll(
+                  BorderSide(color: AppTheme.border, width: AppTheme.borderWidth),
+                ),
               ),
             ),
-            const SizedBox(height: 16),
-            const Text(
-              'Due Date & Time',
-              style: TextStyle(
-                color: AppTheme.textSecondary,
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppTheme.space16),
+            Text('Due date & time', style: AppTheme.caption),
+            const SizedBox(height: AppTheme.space8),
             Row(
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: _saving ? null : _pickDueDateTime,
-                    icon: const Icon(Icons.calendar_today, size: 16),
+                    icon: const Icon(Icons.schedule, size: 18),
                     label: Text(
                       _dueAt == null ? 'Set time' : _formatDue(_dueAt!),
-                      style: TextStyle(
+                      style: AppTheme.body.copyWith(
                         color: _dueAt == null
                             ? AppTheme.textSecondary
                             : AppTheme.textPrimary,
                       ),
                     ),
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: AppTheme.border),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
                   ),
                 ),
                 if (_dueAt != null) ...[
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppTheme.space8),
                   IconButton(
                     onPressed: _saving ? null : _clearDueDateTime,
-                    icon: const Icon(Icons.clear, color: AppTheme.textSecondary),
+                    constraints: const BoxConstraints(
+                      minWidth: AppTheme.touchTargetMin,
+                      minHeight: AppTheme.touchTargetMin,
+                    ),
+                    icon: const Icon(
+                      Icons.clear,
+                      color: AppTheme.textSecondary,
+                    ),
                     tooltip: 'Clear due time',
                   ),
                 ],
               ],
             ),
             if (_errorMessage != null) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: AppTheme.space12),
               Text(
                 _errorMessage!,
-                style: const TextStyle(color: AppTheme.accent, fontSize: 13),
+                style: AppTheme.caption.copyWith(color: AppTheme.dangerText),
               ),
             ],
-            const SizedBox(height: 24),
+            const SizedBox(height: AppTheme.space24),
             ElevatedButton(
               onPressed: _canSave ? _save : null,
               child: _saving
@@ -361,11 +403,27 @@ class _TodoEditSheetState extends State<TodoEditSheet> {
                       width: 18,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: AppTheme.textPrimary,
+                        color: AppTheme.textOnLight,
                       ),
                     )
-                  : Text(isEditing ? 'Save Changes' : 'Add Task'),
+                  : Text(isEditing ? 'Save changes' : 'Add task'),
             ),
+            const SizedBox(height: AppTheme.space12),
+            OutlinedButton(
+              onPressed: _saving ? null : () => Navigator.of(context).pop(false),
+              child: const Text('Cancel'),
+            ),
+            if (isEditing) ...[
+              const SizedBox(height: AppTheme.space8),
+              TextButton(
+                onPressed: _saving ? null : _confirmDelete,
+                style: TextButton.styleFrom(
+                  foregroundColor: AppTheme.dangerText,
+                  minimumSize: const Size(double.infinity, AppTheme.touchTargetMin),
+                ),
+                child: const Text('Delete'),
+              ),
+            ],
           ],
         ),
       ),

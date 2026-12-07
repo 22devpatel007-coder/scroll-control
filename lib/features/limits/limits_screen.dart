@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/channels/limits_channel.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/section_header.dart';
 import '../../models/limit_settings.dart';
 
 class LimitsScreen extends StatefulWidget {
@@ -11,10 +12,13 @@ class LimitsScreen extends StatefulWidget {
 }
 
 class _LimitsScreenState extends State<LimitsScreen> {
+  static const int _stepMinutes = 5;
+
   LimitSettings _settings = LimitSettings.defaults();
+  int _savedMinutes = LimitSettings.defaultDailyGoalMinutes;
   bool _loading = true;
   bool _saving = false;
-  String? _errorMessage;
+  bool _loadFailed = false;
 
   @override
   void initState() {
@@ -25,291 +29,226 @@ class _LimitsScreenState extends State<LimitsScreen> {
   Future<void> _load() async {
     setState(() {
       _loading = true;
-      _errorMessage = null;
+      _loadFailed = false;
     });
     try {
       final settings = await LimitsChannel.instance.getLimitSettings();
       if (!mounted) return;
       setState(() {
         _settings = settings;
+        _savedMinutes = settings.dailyGoalMinutes;
         _loading = false;
       });
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = e.toString();
+        _loadFailed = true;
         _loading = false;
       });
     }
   }
 
   Future<void> _save() async {
-    setState(() {
-      _saving = true;
-      _errorMessage = null;
-    });
+    setState(() => _saving = true);
     try {
       await LimitsChannel.instance.setLimitSettings(_settings);
       if (!mounted) return;
-      setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Daily goal saved.')),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      final message = e.toString();
       setState(() {
+        _savedMinutes = _settings.dailyGoalMinutes;
         _saving = false;
-        _errorMessage = message;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            duration: Duration(seconds: 5),
+            content: Text('Goal saved'),
+          ),
+        );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            duration: Duration(seconds: 5),
+            content: Text("Couldn't save your goal. Please try again."),
+          ),
+        );
     }
   }
 
+  void _updateMinutes(int next) {
+    final clamped = next.clamp(
+      LimitSettings.minDailyGoalMinutes,
+      LimitSettings.maxDailyGoalMinutes,
+    );
+    setState(() {
+      _settings = _settings.copyWith(dailyGoalMinutes: clamped);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final minutes = _settings.dailyGoalMinutes;
+    final canDecrement = minutes > LimitSettings.minDailyGoalMinutes;
+    final canIncrement = minutes < LimitSettings.maxDailyGoalMinutes;
+    final isChanged = minutes != _savedMinutes;
+
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        backgroundColor: AppTheme.background,
-        elevation: 0,
-        title: const Text(
-          'Daily scroll goal',
-          style: TextStyle(
-            color: AppTheme.textPrimary,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
-      body: _loading
-          ? const Center(
-              child: CircularProgressIndicator(color: AppTheme.accent),
-            )
-          : SafeArea(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
+      body: SafeArea(
+        child: _loading
+            ? const Center(
+                child: CircularProgressIndicator(color: AppTheme.textSecondary),
+              )
+            : Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppTheme.screenPaddingH,
+                  AppTheme.screenPaddingTop,
+                  AppTheme.screenPaddingH,
+                  AppTheme.space24,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (_errorMessage != null) ...[
-                      _ErrorCard(
-                        message: _errorMessage!,
-                        onRetry: _load,
+                    _buildHeader(),
+                    const SizedBox(height: AppTheme.dashboardGap),
+                    if (_loadFailed) ...[
+                      Text(
+                        "Couldn't load your goal.",
+                        style: AppTheme.body.copyWith(
+                          color: AppTheme.dangerText,
+                        ),
                       ),
-                      const SizedBox(height: 12),
-                    ],
-                    _DailyGoalCard(
-                      minutes: _settings.dailyGoalMinutes,
-                      onChanged: (minutes) {
-                        setState(() {
-                          _settings =
-                              _settings.copyWith(dailyGoalMinutes: minutes);
-                        });
-                      },
-                    ),
-                    const SizedBox(height: 20),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: _saving ? null : _save,
+                      const SizedBox(height: AppTheme.space12),
+                      OutlinedButton(
+                        onPressed: _load,
+                        child: const Text('Retry'),
+                      ),
+                    ] else ...[
+                      const SectionHeader(title: 'Daily scroll goal'),
+                      const SizedBox(height: AppTheme.space4),
+                      Text(
+                        'Feedlock counts your time on Instagram against this goal.',
+                        style: AppTheme.caption,
+                      ),
+                      const SizedBox(height: AppTheme.space24),
+                      const Divider(),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppTheme.space20,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            _StepperIconButton(
+                              icon: Icons.remove,
+                              tooltip: 'Decrease goal',
+                              onPressed: canDecrement
+                                  ? () => _updateMinutes(minutes - _stepMinutes)
+                                  : null,
+                            ),
+                            Semantics(
+                              label: 'Daily scroll goal $minutes minutes',
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.baseline,
+                                textBaseline: TextBaseline.alphabetic,
+                                children: [
+                                  Text('$minutes', style: AppTheme.value),
+                                  const SizedBox(width: AppTheme.space4),
+                                  Text('min', style: AppTheme.unit),
+                                ],
+                              ),
+                            ),
+                            _StepperIconButton(
+                              icon: Icons.add,
+                              tooltip: 'Increase goal',
+                              onPressed: canIncrement
+                                  ? () => _updateMinutes(minutes + _stepMinutes)
+                                  : null,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Divider(),
+                      const Spacer(),
+                      ElevatedButton(
+                        onPressed: (_saving || !isChanged) ? null : _save,
                         child: Text(_saving ? 'Saving...' : 'Save goal'),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
-            ),
-    );
-  }
-}
-
-class _DailyGoalCard extends StatelessWidget {
-  final int minutes;
-  final ValueChanged<int> onChanged;
-
-  const _DailyGoalCard({
-    required this.minutes,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.border, width: 1),
-      ),
-      child: _StepperRow(
-        label: 'Daily scroll goal',
-        valueText: '$minutes min',
-        helperText: 'Used for your dashboard ring and streak.',
-        canDecrement: minutes > LimitSettings.minDailyGoalMinutes,
-        canIncrement: minutes < LimitSettings.maxDailyGoalMinutes,
-        onDecrement: () => onChanged(
-          (minutes - 5).clamp(
-            LimitSettings.minDailyGoalMinutes,
-            LimitSettings.maxDailyGoalMinutes,
-          ),
-        ),
-        onIncrement: () => onChanged(
-          (minutes + 5).clamp(
-            LimitSettings.minDailyGoalMinutes,
-            LimitSettings.maxDailyGoalMinutes,
-          ),
-        ),
       ),
     );
   }
-}
 
-class _StepperRow extends StatelessWidget {
-  final String label;
-  final String valueText;
-  final String? helperText;
-  final bool canDecrement;
-  final bool canIncrement;
-  final VoidCallback onDecrement;
-  final VoidCallback onIncrement;
-
-  const _StepperRow({
-    required this.label,
-    required this.valueText,
-    required this.helperText,
-    required this.canDecrement,
-    required this.canIncrement,
-    required this.onDecrement,
-    required this.onIncrement,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  color: AppTheme.textPrimary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
+  Widget _buildHeader() {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44),
+      child: Row(
+        children: [
+          IconButton(
+            onPressed: () => Navigator.pop(context),
+            tooltip: 'Back',
+            constraints: const BoxConstraints(
+              minWidth: AppTheme.touchTargetMin,
+              minHeight: AppTheme.touchTargetMin,
             ),
-            _StepperButton(
-              icon: Icons.remove,
-              onPressed: canDecrement ? onDecrement : null,
+            icon: const Icon(
+              Icons.arrow_back,
+              color: AppTheme.textPrimary,
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text(
-                valueText,
-                style: const TextStyle(
-                  color: AppTheme.textPrimary,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            _StepperButton(
-              icon: Icons.add,
-              onPressed: canIncrement ? onIncrement : null,
-            ),
-          ],
-        ),
-        if (helperText != null) ...[
-          const SizedBox(height: 6),
-          Text(
-            helperText!,
-            style: const TextStyle(
-              color: AppTheme.textSecondary,
-              fontSize: 12,
+          ),
+          const SizedBox(width: AppTheme.space4),
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text('Limits', style: AppTheme.title),
             ),
           ),
         ],
-      ],
+      ),
     );
   }
 }
 
-class _StepperButton extends StatelessWidget {
+class _StepperIconButton extends StatelessWidget {
   final IconData icon;
+  final String tooltip;
   final VoidCallback? onPressed;
 
-  const _StepperButton({
+  const _StepperIconButton({
     required this.icon,
+    required this.tooltip,
     required this.onPressed,
   });
 
   @override
   Widget build(BuildContext context) {
-    return OutlinedButton(
+    final enabled = onPressed != null;
+    return IconButton(
       onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(36, 36),
-        padding: EdgeInsets.zero,
-        side: const BorderSide(color: AppTheme.border),
-        foregroundColor: AppTheme.textPrimary,
+      tooltip: tooltip,
+      constraints: const BoxConstraints(
+        minWidth: AppTheme.touchTargetMin,
+        minHeight: AppTheme.touchTargetMin,
+      ),
+      style: IconButton.styleFrom(
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(AppTheme.radiusBanner),
+          side: BorderSide(
+            color: enabled ? AppTheme.border : AppTheme.divider,
+            width: AppTheme.borderWidth,
+          ),
         ),
       ),
-      child: Icon(icon, size: 18),
-    );
-  }
-}
-
-class _ErrorCard extends StatelessWidget {
-  final String message;
-  final VoidCallback onRetry;
-
-  const _ErrorCard({
-    required this.message,
-    required this.onRetry,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.accent, width: 1),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              message,
-              style: const TextStyle(
-                color: AppTheme.accent,
-                fontSize: 13,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          OutlinedButton(
-            onPressed: onRetry,
-            style: OutlinedButton.styleFrom(
-              side: const BorderSide(color: AppTheme.border),
-              foregroundColor: AppTheme.textPrimary,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            child: const Text('Retry'),
-          ),
-        ],
+      icon: Icon(
+        icon,
+        color: enabled ? AppTheme.textPrimary : AppTheme.mutedFill,
       ),
     );
   }

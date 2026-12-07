@@ -54,6 +54,17 @@ class MethodChannelHandler(private val activity: Activity) : MethodChannel.Metho
                 PermissionManager.request(activity, type)
                 result.success(null)
             }
+            "isNotificationEnabled" -> {
+                result.success(PermissionManager.areNotificationsEnabled(activity.applicationContext))
+            }
+            "openNotificationSettings" -> {
+                try {
+                    PermissionManager.openNotificationSettings(activity)
+                    result.success(null)
+                } catch (e: Exception) {
+                    result.error("INTERNAL", "Failed to open notification settings", null)
+                }
+            }
             "startMonitoring" -> {
                 val intent = Intent(activity, MonitorForegroundService::class.java)
                 ContextCompat.startForegroundService(activity, intent)
