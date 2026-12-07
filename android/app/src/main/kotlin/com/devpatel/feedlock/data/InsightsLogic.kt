@@ -6,21 +6,13 @@ data class InsightsSummary(
     val todayMinutes: Int,
     val goalMinutes: Int,
     val streakDays: Int,
-    val timeSavedMinutes: Int?,
-    val reelsUsed: Int,
-    val reelsLimit: Int,
-    val postsUsed: Int,
-    val postsLimit: Int
+    val timeSavedMinutes: Int?
 ) {
     fun toMap(): Map<String, Any?> = mapOf(
         "todayMinutes" to todayMinutes,
         "goalMinutes" to goalMinutes,
         "streakDays" to streakDays,
-        "timeSavedMinutes" to timeSavedMinutes,
-        "reelsUsed" to reelsUsed,
-        "reelsLimit" to reelsLimit,
-        "postsUsed" to postsUsed,
-        "postsLimit" to postsLimit
+        "timeSavedMinutes" to timeSavedMinutes
     )
 }
 
@@ -83,11 +75,7 @@ object InsightsLogic {
             todayMinutes = todayMinutes,
             goalMinutes = goalMinutes,
             streakDays = streakDays,
-            timeSavedMinutes = timeSavedMinutes,
-            reelsUsed = todayStats.reels,
-            reelsLimit = settings.reels.limit,
-            postsUsed = todayStats.posts,
-            postsLimit = settings.posts.limit
+            timeSavedMinutes = timeSavedMinutes
         )
     }
 

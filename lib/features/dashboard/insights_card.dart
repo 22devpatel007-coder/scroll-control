@@ -61,32 +61,6 @@ class InsightsCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: _MetricTile(
-                    label: 'Reels',
-                    value: _formatSurfaceUsage(
-                      'Reels',
-                      insights.reelsUsed,
-                      insights.reelsLimit,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _MetricTile(
-                    label: 'Posts',
-                    value: _formatSurfaceUsage(
-                      'Posts',
-                      insights.postsUsed,
-                      insights.postsLimit,
-                    ),
-                  ),
-                ),
-              ],
-            ),
           ],
         ],
       ),
@@ -101,12 +75,6 @@ class InsightsCard extends StatelessWidget {
   static String _formatTimeSaved(int? timeSavedMinutes) {
     if (timeSavedMinutes == null) return 'Collecting data';
     return '$timeSavedMinutes min';
-  }
-
-  static String _formatSurfaceUsage(String label, int used, int limit) {
-    if (limit < 0) return 'Off';
-    if (limit == 0) return 'Freeze';
-    return '$label: $used / $limit';
   }
 }
 

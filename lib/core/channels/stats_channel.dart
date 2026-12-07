@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 import '../../models/daily_stats.dart';
 
-/// Wraps stats, pause-overlay, and accessibility-counting methods on the
+/// Wraps stats and pause-overlay methods on the
 /// `com.devpatel.feedlock/monitor` MethodChannel.
 class StatsChannel {
   StatsChannel._();
@@ -42,23 +42,6 @@ class StatsChannel {
       await _channel.invokeMethod('setPauseEnabled', {'enabled': enabled});
     } on PlatformException catch (e) {
       throw StatsChannelException(_mapError('setPauseEnabled', e));
-    }
-  }
-
-  Future<bool> isCountingEnabled() async {
-    try {
-      final result = await _channel.invokeMethod<bool>('isCountingEnabled');
-      return result ?? false;
-    } on PlatformException catch (e) {
-      throw StatsChannelException(_mapError('isCountingEnabled', e));
-    }
-  }
-
-  Future<void> openAccessibilitySettings() async {
-    try {
-      await _channel.invokeMethod('openAccessibilitySettings');
-    } on PlatformException catch (e) {
-      throw StatsChannelException(_mapError('openAccessibilitySettings', e));
     }
   }
 
