@@ -74,7 +74,7 @@ flowchart TD
 1. Clone the repository:
 
 ```powershell
-git clone https://github.com/<your-username>/feedlock.git
+git clone https://github.com/22devpatel007-coder/scroll-control.git
 cd feedlock
 ```
 
