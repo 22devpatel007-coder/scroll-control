@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/channels/limits_channel.dart';
 import '../../core/channels/monitor_channel.dart';
+import '../../core/channels/project_channel.dart';
 import '../../core/channels/stats_channel.dart';
 import '../../core/channels/todo_channel.dart';
 import '../../core/theme/app_theme.dart';
@@ -14,18 +15,23 @@ import '../../core/widgets/usage_bar_chart.dart';
 import '../../models/daily_stats.dart';
 import '../../models/dashboard_state.dart';
 import '../../models/insights.dart';
+import '../../models/project.dart';
 import '../../models/todo_item.dart';
 
 class DashboardScreen extends StatefulWidget {
   final VoidCallback? onOpenTasks;
   final VoidCallback? onAddTask;
   final VoidCallback? onOpenLimits;
+  final VoidCallback? onOpenProjects;
+  final ValueNotifier<int>? projectsRefreshTrigger;
 
   const DashboardScreen({
     super.key,
     this.onOpenTasks,
     this.onAddTask,
     this.onOpenLimits,
+    this.onOpenProjects,
+    this.projectsRefreshTrigger,
   });
 
   @override
@@ -65,12 +71,52 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _pauseEnabled = true;
   bool _loading = true;
   bool _hasLoadError = false;
+  Project? _activeProject;
+  bool _projectsLoaded = false;
+  bool _projectsError = false;
   Timer? _pollTimer;
 
   @override
   void initState() {
     super.initState();
     _startPolling();
+    widget.projectsRefreshTrigger?.addListener(_loadProjects);
+    _loadProjects();
+  }
+
+  @override
+  void didUpdateWidget(covariant DashboardScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.projectsRefreshTrigger != widget.projectsRefreshTrigger) {
+      oldWidget.projectsRefreshTrigger?.removeListener(_loadProjects);
+      widget.projectsRefreshTrigger?.addListener(_loadProjects);
+    }
+  }
+
+  Future<void> _loadProjects() async {
+    try {
+      final projectList = await ProjectChannel.instance.getProjects();
+      if (!mounted) return;
+      setState(() {
+        _activeProject = projectList.activeProject;
+        _projectsLoaded = true;
+        _projectsError = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _activeProject = null;
+        _projectsLoaded = true;
+        _projectsError = true;
+      });
+    }
+  }
+
+  Future<void> _refreshAll() async {
+    await Future.wait([
+      _fetchAll(),
+      _loadProjects(),
+    ]);
   }
 
   void _startPolling() {
@@ -235,6 +281,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   void dispose() {
+    widget.projectsRefreshTrigger?.removeListener(_loadProjects);
     _pollTimer?.cancel();
     super.dispose();
   }
@@ -255,7 +302,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         backgroundColor: AppTheme.background,
         body: SafeArea(
           child: RefreshIndicator(
-            onRefresh: _fetchAll,
+            onRefresh: _refreshAll,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(
@@ -285,7 +332,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       backgroundColor: AppTheme.background,
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: _fetchAll,
+          onRefresh: _refreshAll,
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(
@@ -308,6 +355,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 _buildLast7Days(),
                 const SizedBox(height: AppTheme.dashboardGap),
                 _buildTasksSection(),
+                const SizedBox(height: AppTheme.dashboardGap),
+                _buildProjectsRow(),
                 const SizedBox(height: AppTheme.dashboardGap),
                 _buildPauseRow(),
               ],
@@ -668,6 +717,77 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
       ],
+    );
+  }
+
+  Widget _buildProjectsRow() {
+    final active = _activeProject;
+    final String? progressText =
+        active != null && active.totalCount > 0 ? active.progressLabel : null;
+    final nextStep = active?.nextStep;
+
+    final String subtitle;
+    if (active == null) {
+      subtitle = _projectsError
+          ? "Couldn't load projects"
+          : (_projectsLoaded ? 'No active project' : 'Open projects');
+    } else if (progressText != null) {
+      subtitle = '${active.title} · $progressText';
+    } else {
+      subtitle = active.title;
+    }
+
+    return ListRow(
+      minHeight: 56,
+      isLast: true,
+      onTap: widget.onOpenProjects,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppTheme.space12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Projects',
+                    style: AppTheme.item,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: AppTheme.space4),
+                  Text(
+                    subtitle,
+                    style: AppTheme.caption.copyWith(
+                      color: active == null && _projectsError
+                          ? AppTheme.dangerText
+                          : AppTheme.textSecondary,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (active != null && nextStep != null) ...[
+                    const SizedBox(height: AppTheme.space4),
+                    Text(
+                      'Next: ${nextStep.text}',
+                      style: AppTheme.caption,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: AppTheme.space8),
+            const Icon(
+              Icons.chevron_right,
+              size: 20,
+              color: AppTheme.textSecondary,
+            ),
+          ],
+        ),
+      ),
     );
   }
 
