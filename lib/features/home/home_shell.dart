@@ -3,6 +3,7 @@ import '../../core/channels/todo_channel.dart';
 import '../../core/theme/app_theme.dart';
 import '../dashboard/dashboard_screen.dart';
 import '../limits/limits_screen.dart';
+import '../projects/projects_screen.dart';
 import '../todo/todo_screen.dart';
 
 class HomeShell extends StatefulWidget {
@@ -17,6 +18,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   late final PageController _pageController;
   final ValueNotifier<String?> _launchIdNotifier = ValueNotifier<String?>(null);
   final ValueNotifier<int> _addTaskTrigger = ValueNotifier<int>(0);
+  final ValueNotifier<int> _projectsRefreshTrigger = ValueNotifier<int>(0);
 
   @override
   void initState() {
@@ -32,6 +34,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _pageController.dispose();
     _launchIdNotifier.dispose();
     _addTaskTrigger.dispose();
+    _projectsRefreshTrigger.dispose();
     super.dispose();
   }
 
@@ -84,6 +87,16 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     );
   }
 
+  Future<void> _openProjects() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const ProjectsScreen()),
+    );
+    if (mounted) {
+      _projectsRefreshTrigger.value++;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -98,6 +111,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             onOpenTasks: _openTasks,
             onAddTask: _addTask,
             onOpenLimits: _openLimits,
+            onOpenProjects: _openProjects,
+            projectsRefreshTrigger: _projectsRefreshTrigger,
           ),
           TodoScreen(
             launchIdNotifier: _launchIdNotifier,

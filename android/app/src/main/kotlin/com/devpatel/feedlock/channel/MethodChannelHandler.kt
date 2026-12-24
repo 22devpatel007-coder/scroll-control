@@ -10,6 +10,10 @@ import com.devpatel.feedlock.data.InsightsLogic
 import com.devpatel.feedlock.data.LimitSettings
 import com.devpatel.feedlock.data.LimitsRepository
 import com.devpatel.feedlock.data.PrefsRepository
+import com.devpatel.feedlock.data.ProjectException
+import com.devpatel.feedlock.data.ProjectLogic
+import com.devpatel.feedlock.data.ProjectRepository
+import com.devpatel.feedlock.data.ProjectStepInput
 import com.devpatel.feedlock.data.SettingsRepository
 import com.devpatel.feedlock.data.StatsLogic
 import com.devpatel.feedlock.data.StatsRepository
@@ -276,7 +280,184 @@ class MethodChannelHandler(private val activity: Activity) : MethodChannel.Metho
                     result.error("INTERNAL", "Internal error", null)
                 }
             }
+            "getProjects" -> {
+                try {
+                    val todos = TodoRepository(activity).getAll()
+                    val doneIds = todos.filter { it.done }.map { it.id }.toSet()
+                    val existingIds = todos.map { it.id }.toSet()
+                    val pendingIds = todos.filter { !it.done }.map { it.id }.toSet()
+                    val projectRepo = ProjectRepository(activity)
+                    val data = projectRepo.applyTaskState(doneIds, existingIds)
+                    val sorted = ProjectLogic.sortProjects(data.projects, data.activeId)
+                    result.success(data.copy(projects = sorted).toMap(pendingIds))
+                } catch (e: Exception) {
+                    handleProjectError(result, e)
+                }
+            }
+            "saveProject" -> {
+                try {
+                    val id = when (val rawId = call.argument<Any>("id")) {
+                        null -> null
+                        is String -> rawId
+                        else -> throw ProjectException("INVALID_ARG", "Invalid project id.")
+                    }
+                    val title = when (val rawTitle = call.argument<Any>("title")) {
+                        null -> ""
+                        is String -> rawTitle
+                        else -> throw ProjectException("INVALID_ARG", "Invalid project title.")
+                    }
+                    val understanding = when (val rawUnderstanding = call.argument<Any>("understanding")) {
+                        null -> ""
+                        is String -> rawUnderstanding
+                        else -> throw ProjectException("INVALID_ARG", "Invalid project understanding.")
+                    }
+                    val status = when (val rawStatus = call.argument<Any>("status")) {
+                        null -> -1
+                        is Int -> rawStatus
+                        else -> throw ProjectException("INVALID_ARG", "Invalid project status.")
+                    }
+                    val stepInputs = if (call.hasArgument("steps")) {
+                        val rawSteps = call.argument<Any>("steps")
+                        if (rawSteps == null) {
+                            emptyList()
+                        } else if (rawSteps is List<*>) {
+                            rawSteps.map { entry ->
+                                val map = entry as? Map<*, *>
+                                    ?: throw ProjectException("INVALID_ARG", "Invalid step entry.")
+                                val stepId = map["id"]?.let {
+                                    it as? String ?: throw ProjectException("INVALID_ARG", "Invalid step id.")
+                                }
+                                val stepText = when (val rawText = map["text"]) {
+                                    null -> ""
+                                    is String -> rawText
+                                    else -> throw ProjectException("INVALID_ARG", "Invalid step text.")
+                                }
+                                val stepDone = when (val rawDone = map["done"]) {
+                                    null -> false
+                                    is Boolean -> rawDone
+                                    else -> throw ProjectException("INVALID_ARG", "Invalid step status.")
+                                }
+                                ProjectStepInput(id = stepId, text = stepText, done = stepDone)
+                            }
+                        } else {
+                            throw ProjectException("INVALID_ARG", "Steps must be a list.")
+                        }
+                    } else {
+                        emptyList()
+                    }
+                    val projectRepo = ProjectRepository(activity)
+                    val project = projectRepo.save(id, title, understanding, status, stepInputs)
+                    val pendingIds = TodoRepository(activity).getAll()
+                        .filter { !it.done }
+                        .map { it.id }
+                        .toSet()
+                    result.success(project.toMap(pendingIds))
+                } catch (e: Exception) {
+                    handleProjectError(result, e)
+                }
+            }
+            "deleteProject" -> {
+                try {
+                    val id = call.argument<String>("id")
+                    if (id.isNullOrBlank()) {
+                        result.error("INVALID_ARG", "Missing project id.", null)
+                        return
+                    }
+                    result.success(ProjectRepository(activity).delete(id))
+                } catch (e: Exception) {
+                    handleProjectError(result, e)
+                }
+            }
+            "setActiveProject" -> {
+                try {
+                    val id = when (val rawId = call.argument<Any>("id")) {
+                        null -> null
+                        is String -> rawId
+                        else -> throw ProjectException("INVALID_ARG", "Invalid project id.")
+                    }
+                    result.success(ProjectRepository(activity).setActive(id))
+                } catch (e: Exception) {
+                    handleProjectError(result, e)
+                }
+            }
+            "setProjectStepDone" -> {
+                try {
+                    val projectId = call.argument<String>("projectId")
+                    val stepId = call.argument<String>("stepId")
+                    val done = call.argument<Boolean>("done")
+                    if (projectId.isNullOrBlank() || stepId.isNullOrBlank() || done == null) {
+                        result.error("INVALID_ARG", "Missing step update arguments.", null)
+                        return
+                    }
+                    val projectRepo = ProjectRepository(activity)
+                    val todoRepo = TodoRepository(activity)
+                    val updated = projectRepo.setStepDone(projectId, stepId, done)
+                    if (done) {
+                        val step = updated.steps.find { it.id == stepId }
+                        val taskId = step?.taskId
+                        if (taskId != null) {
+                            val todo = todoRepo.getById(taskId)
+                            if (todo != null && !todo.done) {
+                                todoRepo.setDone(todo.id, true)
+                                TodoScheduler.cancel(activity, todo.id)
+                                TodoScheduler.cancelNotification(activity, todo.id)
+                            }
+                        }
+                    }
+                    val pendingIds = todoRepo.getAll()
+                        .filter { !it.done }
+                        .map { it.id }
+                        .toSet()
+                    result.success(updated.toMap(pendingIds))
+                } catch (e: Exception) {
+                    handleProjectError(result, e)
+                }
+            }
+            "addNextStepToTasks" -> {
+                try {
+                    val projectId = call.argument<String>("projectId")
+                    if (projectId.isNullOrBlank()) {
+                        result.error("INVALID_ARG", "Missing project id.", null)
+                        return
+                    }
+                    val todoRepo = TodoRepository(activity)
+                    val projectRepo = ProjectRepository(activity)
+                    val todos = todoRepo.getAll()
+                    val doneIds = todos.filter { it.done }.map { it.id }.toSet()
+                    val existingIds = todos.map { it.id }.toSet()
+                    val pendingIds = todos.filter { !it.done }.map { it.id }.toSet()
+                    val data = projectRepo.applyTaskState(doneIds, existingIds)
+                    val project = data.projects.find { it.id == projectId }
+                        ?: throw ProjectException("NOT_FOUND", "Project not found.")
+                    if (data.activeId != projectId) {
+                        throw ProjectException("INVALID_ARG", "Only the active project can add its next step.")
+                    }
+                    val next = ProjectLogic.nextStep(project)
+                    if (next == null || (next.taskId != null && next.taskId in pendingIds)) {
+                        result.success(mapOf("added" to false))
+                        return
+                    }
+                    val todo = todoRepo.add(next.text, 0, null, null)
+                    TodoScheduler.schedule(activity, todo)
+                    projectRepo.linkTask(projectId, next.id, todo.id)
+                    result.success(mapOf("added" to true))
+                } catch (e: Exception) {
+                    handleProjectError(result, e)
+                }
+            }
             else -> result.notImplemented()
+        }
+    }
+
+    private fun handleProjectError(result: MethodChannel.Result, e: Exception) {
+        when (e) {
+            is ProjectException -> result.error(e.code, e.message, null)
+            is TodoException -> when (e.code) {
+                "LIMIT_REACHED" -> result.error("LIMIT", "Task limit reached.", null)
+                "NOT_FOUND" -> result.error("NOT_FOUND", "Task not found.", null)
+                else -> result.error("INVALID_ARG", "Couldn't update task for this step.", null)
+            }
+            else -> result.error("STORAGE", "Couldn't update projects.", null)
         }
     }
 
