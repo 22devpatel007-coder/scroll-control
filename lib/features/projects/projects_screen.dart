@@ -4,6 +4,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/app_chip.dart';
 import '../../models/project.dart';
+import '../ideas/idea_settings_screen.dart';
 import 'project_detail_screen.dart';
 import 'project_edit_sheet.dart';
 
@@ -181,6 +182,20 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                 style: AppTheme.title,
                 overflow: TextOverflow.ellipsis,
               ),
+            ),
+          ),
+          IconButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const IdeaSettingsScreen()),
+            ),
+            tooltip: 'Idea settings',
+            constraints: const BoxConstraints(
+              minWidth: AppTheme.touchTargetMin,
+              minHeight: AppTheme.touchTargetMin,
+            ),
+            icon: const Icon(
+              Icons.settings_outlined,
+              color: AppTheme.textPrimary,
             ),
           ),
           IconButton(

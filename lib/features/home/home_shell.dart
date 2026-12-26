@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/channels/idea_channel.dart';
 import '../../core/channels/todo_channel.dart';
 import '../../core/theme/app_theme.dart';
 import '../dashboard/dashboard_screen.dart';
@@ -33,6 +34,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _pageController = PageController(initialPage: _currentIndex);
     _checkLaunchTodoId();
+    _checkLaunchIdeaId();
   }
 
   @override
@@ -50,6 +52,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _checkLaunchTodoId();
+      _checkLaunchIdeaId();
     }
   }
 
@@ -97,6 +100,17 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             content: Text("Couldn't load your tasks. Please try again."),
           ),
         );
+    }
+  }
+
+  Future<void> _checkLaunchIdeaId() async {
+    try {
+      final ideaId = await IdeaChannel.instance.consumeLaunchIdea();
+      if (ideaId != null && ideaId.isNotEmpty && mounted) {
+        _openProjectDetail(ideaId);
+      }
+    } catch (_) {
+      // Ignore silently when launch idea cannot be read.
     }
   }
 

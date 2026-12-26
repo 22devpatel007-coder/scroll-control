@@ -19,6 +19,11 @@ import com.devpatel.feedlock.data.StatsLogic
 import com.devpatel.feedlock.data.StatsRepository
 import com.devpatel.feedlock.data.TodoException
 import com.devpatel.feedlock.data.TodoRepository
+import com.devpatel.feedlock.ideas.IdeaException
+import com.devpatel.feedlock.ideas.IdeaNotifier
+import com.devpatel.feedlock.ideas.IdeaScheduler
+import com.devpatel.feedlock.ideas.IdeaSettingsData
+import com.devpatel.feedlock.ideas.IdeaSettingsRepository
 import com.devpatel.feedlock.reminder.TodoScheduler
 import com.devpatel.feedlock.service.MonitorForegroundService
 import com.devpatel.feedlock.service.WatchdogWorker
@@ -445,8 +450,86 @@ class MethodChannelHandler(private val activity: Activity) : MethodChannel.Metho
                     handleProjectError(result, e)
                 }
             }
+            "getIdeaSettings" -> {
+                try {
+                    val appContext = activity.applicationContext
+                    val settings = IdeaSettingsRepository(appContext).load()
+                    result.success(ideaSettingsToMap(appContext, settings))
+                } catch (e: IdeaException) {
+                    result.error(e.code, e.message, null)
+                } catch (e: Exception) {
+                    result.error("STORAGE", "Couldn't read saved idea settings.", null)
+                }
+            }
+            "saveIdeaSettings" -> {
+                try {
+                    val rawCaptureEnabled = call.argument<Any>("captureEnabled")
+                    if (rawCaptureEnabled !is Boolean) {
+                        throw IdeaException("INVALID_ARG", "Invalid capture setting.")
+                    }
+                    val rawRemindersEnabled = call.argument<Any>("remindersEnabled")
+                    if (rawRemindersEnabled !is Boolean) {
+                        throw IdeaException("INVALID_ARG", "Invalid reminder setting.")
+                    }
+                    val rawTimes = call.argument<Any>("times")
+                    if (rawTimes !is List<*>) {
+                        throw IdeaException("INVALID_ARG", "Reminder times must be a list.")
+                    }
+                    val times = rawTimes.map { entry ->
+                        when (entry) {
+                            is Int -> entry
+                            else -> throw IdeaException("INVALID_ARG", "Invalid reminder time.")
+                        }
+                    }
+                    val appContext = activity.applicationContext
+                    val saved = IdeaSettingsRepository(appContext).saveSettings(
+                        rawCaptureEnabled,
+                        rawRemindersEnabled,
+                        times
+                    )
+                    if (saved.captureEnabled) {
+                        IdeaNotifier.showCapture(appContext)
+                    } else {
+                        IdeaNotifier.cancelCapture(appContext)
+                    }
+                    if (saved.remindersEnabled) {
+                        IdeaScheduler.scheduleAll(appContext)
+                    } else {
+                        IdeaScheduler.cancelAll(appContext)
+                    }
+                    result.success(ideaSettingsToMap(appContext, saved))
+                } catch (e: IdeaException) {
+                    result.error(e.code, e.message, null)
+                } catch (e: Exception) {
+                    result.error("STORAGE", "Couldn't save idea settings.", null)
+                }
+            }
+            "sendTestIdeaNotification" -> {
+                try {
+                    val sent = IdeaNotifier.showTest(activity.applicationContext)
+                    result.success(sent)
+                } catch (e: Exception) {
+                    result.error("STORAGE", "Couldn't send test notification.", null)
+                }
+            }
+            "consumeLaunchIdea" -> {
+                result.success(MainActivity.consumeLaunchIdeaId())
+            }
             else -> result.notImplemented()
         }
+    }
+
+    private fun ideaSettingsToMap(
+        appContext: Context,
+        settings: IdeaSettingsData
+    ): Map<String, Any?> {
+        return mapOf(
+            "captureEnabled" to settings.captureEnabled,
+            "remindersEnabled" to settings.remindersEnabled,
+            "times" to settings.times,
+            "notificationsAllowed" to IdeaNotifier.areNotificationsAllowed(appContext),
+            "nextReminderAt" to IdeaScheduler.nextReminderAtMillis(settings)
+        )
     }
 
     private fun handleProjectError(result: MethodChannel.Result, e: Exception) {
