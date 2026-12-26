@@ -3,8 +3,10 @@ import '../../core/channels/todo_channel.dart';
 import '../../core/theme/app_theme.dart';
 import '../dashboard/dashboard_screen.dart';
 import '../limits/limits_screen.dart';
+import '../projects/project_detail_screen.dart';
 import '../projects/projects_screen.dart';
 import '../todo/todo_screen.dart';
+import '../usage/usage_screen.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -14,11 +16,16 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
-  int _currentIndex = 0;
+  static const int _homeTabIndex = 0;
+  static const int _projectsTabIndex = 1;
+  static const int _tasksTabIndex = 2;
+
+  int _currentIndex = _homeTabIndex;
   late final PageController _pageController;
   final ValueNotifier<String?> _launchIdNotifier = ValueNotifier<String?>(null);
   final ValueNotifier<int> _addTaskTrigger = ValueNotifier<int>(0);
-  final ValueNotifier<int> _projectsRefreshTrigger = ValueNotifier<int>(0);
+  final ValueNotifier<int> _homeRefreshTrigger = ValueNotifier<int>(0);
+  final ValueNotifier<int> _projectsTabRefreshTrigger = ValueNotifier<int>(0);
 
   @override
   void initState() {
@@ -34,7 +41,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _pageController.dispose();
     _launchIdNotifier.dispose();
     _addTaskTrigger.dispose();
-    _projectsRefreshTrigger.dispose();
+    _homeRefreshTrigger.dispose();
+    _projectsTabRefreshTrigger.dispose();
     super.dispose();
   }
 
@@ -45,14 +53,38 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
   }
 
+  void _notifyTabRefresh(int index) {
+    if (index == _homeTabIndex) {
+      _homeRefreshTrigger.value++;
+    } else if (index == _projectsTabIndex) {
+      _projectsTabRefreshTrigger.value++;
+    }
+  }
+
+  void _selectTab(int index, {bool forceRefresh = false}) {
+    final changed = _currentIndex != index;
+    if (changed) {
+      setState(() => _currentIndex = index);
+      if (_pageController.hasClients) {
+        _pageController.jumpToPage(index);
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _pageController.hasClients) {
+            _pageController.jumpToPage(_currentIndex);
+          }
+        });
+      }
+      _notifyTabRefresh(index);
+    } else if (forceRefresh) {
+      _notifyTabRefresh(index);
+    }
+  }
+
   Future<void> _checkLaunchTodoId() async {
     try {
       final launchId = await TodoChannel.instance.getLaunchTodoId();
       if (launchId != null && mounted) {
-        if (_currentIndex != 1) {
-          setState(() => _currentIndex = 1);
-          _pageController.jumpToPage(1);
-        }
+        _selectTab(_tasksTabIndex);
         _launchIdNotifier.value = launchId;
       }
     } catch (_) {
@@ -69,15 +101,29 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   void _openTasks() {
-    if (_currentIndex != 1) {
-      setState(() => _currentIndex = 1);
-      _pageController.jumpToPage(1);
-    }
+    _selectTab(_tasksTabIndex);
   }
 
   void _addTask() {
     _openTasks();
     _addTaskTrigger.value++;
+  }
+
+  void _openProjectsTab() {
+    _selectTab(_projectsTabIndex, forceRefresh: true);
+  }
+
+  Future<void> _openUsage() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => UsageScreen(onOpenLimits: _openLimits),
+      ),
+    );
+    if (mounted) {
+      _homeRefreshTrigger.value++;
+      _projectsTabRefreshTrigger.value++;
+    }
   }
 
   void _openLimits() {
@@ -87,13 +133,19 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _openProjects() async {
+  Future<void> _openProjectDetail(String projectId) async {
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const ProjectsScreen()),
+      MaterialPageRoute(
+        builder: (_) => ProjectDetailScreen(
+          projectId: projectId,
+          onOpenTasks: _openTasks,
+        ),
+      ),
     );
     if (mounted) {
-      _projectsRefreshTrigger.value++;
+      _homeRefreshTrigger.value++;
+      _projectsTabRefreshTrigger.value++;
     }
   }
 
@@ -104,15 +156,23 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       body: PageView(
         controller: _pageController,
         onPageChanged: (index) {
+          if (_currentIndex == index) return;
           setState(() => _currentIndex = index);
+          _notifyTabRefresh(index);
         },
         children: [
           DashboardScreen(
+            onOpenUsage: _openUsage,
             onOpenTasks: _openTasks,
             onAddTask: _addTask,
-            onOpenLimits: _openLimits,
-            onOpenProjects: _openProjects,
-            projectsRefreshTrigger: _projectsRefreshTrigger,
+            onOpenProjectsTab: _openProjectsTab,
+            onOpenProjectDetail: _openProjectDetail,
+            projectsRefreshTrigger: _homeRefreshTrigger,
+          ),
+          ProjectsScreen(
+            showBackButton: false,
+            onOpenProjectDetail: _openProjectDetail,
+            refreshTrigger: _projectsTabRefreshTrigger,
           ),
           TodoScreen(
             launchIdNotifier: _launchIdNotifier,
@@ -131,17 +191,21 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         ),
         child: NavigationBar(
           selectedIndex: _currentIndex,
-          onDestinationSelected: (index) {
-            setState(() => _currentIndex = index);
-            _pageController.jumpToPage(index);
-          },
+          onDestinationSelected: _selectTab,
           destinations: const [
             NavigationDestination(
-              icon: Icon(Icons.dashboard_outlined),
-              label: 'Dashboard',
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home),
+              label: 'Home',
             ),
             NavigationDestination(
-              icon: Icon(Icons.task_alt),
+              icon: Icon(Icons.folder_outlined),
+              selectedIcon: Icon(Icons.folder),
+              label: 'Projects',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.task_alt_outlined),
+              selectedIcon: Icon(Icons.task_alt),
               label: 'Tasks',
             ),
           ],
