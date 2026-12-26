@@ -12,7 +12,8 @@ data class DayStats(
     val scrollMillis: Long = 0L,
     val reels: Int = 0,
     val posts: Int = 0,
-    val tasksDone: Int = 0
+    val tasksDone: Int = 0,
+    val monitored: Boolean = false
 ) {
     fun toMap(): Map<String, Any> = mapOf(
         "dayKey" to dayKey,
@@ -20,7 +21,8 @@ data class DayStats(
         "scrollMillis" to scrollMillis,
         "reels" to reels,
         "posts" to posts,
-        "tasksDone" to tasksDone
+        "tasksDone" to tasksDone,
+        "monitored" to monitored
     )
 }
 
@@ -55,7 +57,7 @@ object StatsLogic {
 
     fun recordOpen(map: Map<String, DayStats>, dayKey: String): Map<String, DayStats> =
         updateDay(map, dayKey) { current ->
-            current.copy(opens = clampCount(current.opens + 1))
+            current.copy(opens = clampCount(current.opens + 1), monitored = true)
         }
 
     fun recordSession(
@@ -66,8 +68,47 @@ object StatsLogic {
         val clampedDelta = clampDuration(durationMs)
         return updateDay(map, dayKey) { current ->
             val currentClamped = clampDuration(current.scrollMillis)
-            current.copy(scrollMillis = clampDuration(currentClamped + clampedDelta))
+            current.copy(
+                scrollMillis = clampDuration(currentClamped + clampedDelta),
+                monitored = true
+            )
         }
+    }
+
+    fun recordMonitored(map: Map<String, DayStats>, dayKey: String): Map<String, DayStats> =
+        updateDay(map, dayKey) { current ->
+            current.copy(monitored = true)
+        }
+
+    fun isRecorded(day: DayStats): Boolean =
+        day.monitored || day.opens > 0 || day.scrollMillis > 0L || day.tasksDone > 0
+
+    /**
+     * Parses a stored day record while preserving compatibility with old JSON
+     * entries that have no `monitored` field (they count as monitored).
+     */
+    fun parseStoredDay(
+        dayKey: String,
+        opens: Int,
+        scrollMillis: Long,
+        reels: Int,
+        posts: Int,
+        tasksDone: Int,
+        hasMonitored: Boolean,
+        monitored: Boolean
+    ): DayStats = DayStats(
+        dayKey = dayKey,
+        opens = clampCount(opens),
+        scrollMillis = clampDuration(scrollMillis),
+        reels = clampCount(reels),
+        posts = clampCount(posts),
+        tasksDone = clampCount(tasksDone),
+        monitored = if (hasMonitored) monitored else true
+    )
+
+    fun shiftDayKey(dayKey: String, deltaDays: Int): String? {
+        val anchorDate = parseDayKey(dayKey) ?: return null
+        return shiftDayKey(anchorDate, deltaDays)
     }
 
     fun addReels(map: Map<String, DayStats>, dayKey: String, n: Int): Map<String, DayStats> {

@@ -11,6 +11,7 @@ import '../../models/daily_stats.dart';
 import '../../models/dashboard_state.dart';
 import '../../models/insights.dart';
 import '../limits/limits_screen.dart';
+import '../share/share_screen.dart';
 
 class UsageScreen extends StatefulWidget {
   final VoidCallback? onOpenLimits;
@@ -242,6 +243,20 @@ class _UsageScreenState extends State<UsageScreen> {
                 _buildLast7DaysCard(),
                 const SizedBox(height: AppTheme.space12),
                 _buildPauseCard(),
+                const SizedBox(height: AppTheme.space12),
+                OutlinedButton(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const ShareScreen(),
+                      ),
+                    );
+                  },
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(double.infinity, AppTheme.buttonHeight),
+                  ),
+                  child: const Text('Share progress'),
+                ),
               ],
             ),
           ),

@@ -59,8 +59,29 @@ class StatsRepository(private val prefs: SharedPreferences) {
     }
 
     @Synchronized
+    fun recordMonitored() {
+        val today = StatsLogic.todayKey()
+        val updated = StatsLogic.recordMonitored(loadStats(), today)
+        saveStats(updated, today)
+    }
+
+    @Synchronized
     fun getDay(dayKey: String): DayStats {
         return loadStats()[dayKey] ?: DayStats(dayKey = dayKey)
+    }
+
+    /**
+     * Returns only stored [DayStats] entries in chronological order (oldest to newest),
+     * with no zero-filled missing days.
+     */
+    @Synchronized
+    fun getRecorded(): List<DayStats> {
+        return loadStats().values.sortedBy { it.dayKey }
+    }
+
+    @Synchronized
+    fun getAllMap(): Map<String, DayStats> {
+        return loadStats()
     }
 
     /**
@@ -85,13 +106,15 @@ class StatsRepository(private val prefs: SharedPreferences) {
                 val dayKey = keys.next()
                 if (StatsLogic.parseDayKey(dayKey) == null) continue
                 val dayObj = root.optJSONObject(dayKey) ?: continue
-                result[dayKey] = DayStats(
+                result[dayKey] = StatsLogic.parseStoredDay(
                     dayKey = dayKey,
-                    opens = StatsLogic.clampCount(dayObj.optInt("opens", 0)),
-                    scrollMillis = StatsLogic.clampDuration(dayObj.optLong("scrollMillis", 0L)),
-                    reels = StatsLogic.clampCount(dayObj.optInt("reels", 0)),
-                    posts = StatsLogic.clampCount(dayObj.optInt("posts", 0)),
-                    tasksDone = StatsLogic.clampCount(dayObj.optInt("tasksDone", 0))
+                    opens = dayObj.optInt("opens", 0),
+                    scrollMillis = dayObj.optLong("scrollMillis", 0L),
+                    reels = dayObj.optInt("reels", 0),
+                    posts = dayObj.optInt("posts", 0),
+                    tasksDone = dayObj.optInt("tasksDone", 0),
+                    hasMonitored = dayObj.has("monitored"),
+                    monitored = dayObj.optBoolean("monitored", true)
                 )
             }
             result
@@ -110,6 +133,7 @@ class StatsRepository(private val prefs: SharedPreferences) {
                 put("reels", dayStats.reels)
                 put("posts", dayStats.posts)
                 put("tasksDone", dayStats.tasksDone)
+                put("monitored", dayStats.monitored)
             }
             root.put(dayKey, dayObj)
         }

@@ -15,6 +15,8 @@ import com.devpatel.feedlock.data.ProjectLogic
 import com.devpatel.feedlock.data.ProjectRepository
 import com.devpatel.feedlock.data.ProjectStepInput
 import com.devpatel.feedlock.data.SettingsRepository
+import com.devpatel.feedlock.data.ShareCardRepository
+import com.devpatel.feedlock.data.SharePeriod
 import com.devpatel.feedlock.data.StatsLogic
 import com.devpatel.feedlock.data.StatsRepository
 import com.devpatel.feedlock.data.TodoException
@@ -27,6 +29,8 @@ import com.devpatel.feedlock.ideas.IdeaSettingsRepository
 import com.devpatel.feedlock.reminder.TodoScheduler
 import com.devpatel.feedlock.service.MonitorForegroundService
 import com.devpatel.feedlock.service.WatchdogWorker
+import com.devpatel.feedlock.share.ImageSharer
+import com.devpatel.feedlock.share.ShareImageException
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import android.os.SystemClock
@@ -277,9 +281,9 @@ class MethodChannelHandler(private val activity: Activity) : MethodChannel.Metho
             "getInsights" -> {
                 try {
                     val appContext = activity.applicationContext
-                    val recentDays = StatsRepository(appContext).getRecent(StatsLogic.RETENTION_DAYS)
+                    val recordedDays = StatsRepository(appContext).getRecorded()
                     val settings = LimitsRepository(appContext).getSettings()
-                    val summary = InsightsLogic.compute(recentDays, settings, StatsLogic.todayKey())
+                    val summary = InsightsLogic.compute(recordedDays, settings, StatsLogic.todayKey())
                     result.success(summary.toMap())
                 } catch (e: Exception) {
                     result.error("INTERNAL", "Internal error", null)
@@ -514,6 +518,35 @@ class MethodChannelHandler(private val activity: Activity) : MethodChannel.Metho
             }
             "consumeLaunchIdea" -> {
                 result.success(MainActivity.consumeLaunchIdeaId())
+            }
+            "getShareCard" -> {
+                try {
+                    val rawPeriod = call.argument<Any>("period")
+                    val period = if (rawPeriod is String) {
+                        SharePeriod.fromWire(rawPeriod)
+                    } else {
+                        null
+                    }
+                    if (period == null) {
+                        result.error("INVALID_ARG", "Invalid share period.", null)
+                        return
+                    }
+                    val data = ShareCardRepository(activity.applicationContext).getShareCard(period)
+                    result.success(data.toMap())
+                } catch (e: Exception) {
+                    result.error("STORAGE", "Couldn't load share card.", null)
+                }
+            }
+            "shareImage" -> {
+                try {
+                    val bytes = call.argument<ByteArray>("bytes")
+                    ImageSharer.sharePng(activity, bytes)
+                    result.success(true)
+                } catch (e: ShareImageException) {
+                    result.error(e.code, e.message, null)
+                } catch (e: Exception) {
+                    result.error("SHARE_FAILED", "Couldn't share image.", null)
+                }
             }
             else -> result.notImplemented()
         }

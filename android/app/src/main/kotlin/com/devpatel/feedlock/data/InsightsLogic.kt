@@ -22,14 +22,17 @@ object InsightsLogic {
     const val TIME_SAVED_WINDOW_DAYS = 7
 
     /**
-     * Computes dashboard insights from chronological [recentDays] ending at [todayKey].
+     * Computes dashboard insights from stored chronological [recentDays] ending at [todayKey].
      *
-     * - [streakDays]: consecutive past days at or under [LimitSettings.dailyGoalMinutes],
-     *   plus today if today's scroll minutes are also at or under the goal.
+     * - [streakDays]: past focus days (stored record with `monitored == true` and scroll
+     *   minutes <= [LimitSettings.dailyGoalMinutes]). Today does not count until it ends.
+     *   Missing days and days before the first record are never focus days. One missed or
+     *   over-goal day in any 7 consecutive days is a rest day (neither breaks nor adds);
+     *   a second miss within 7 consecutive days breaks the streak.
      * - [timeSavedMinutes]: baseline is the average scroll minutes of the first 3 tracked
      *   days (`opens > 0 || scrollMillis > 0`). If fewer than 3 tracked days exist, returns
-     *   `null` so the UI can show "Collecting data". Otherwise sums `max(0, baseline - actual)`
-     *   over the last 7 days (starting from the first tracked day).
+     *   `null`. Otherwise sums `max(0, baseline - actual)` over recorded days only within
+     *   the last 7 calendar days ending on [todayKey] (starting from the first tracked day).
      */
     fun compute(
         recentDays: List<DayStats>,
@@ -40,22 +43,15 @@ object InsightsLogic {
             LimitSettings.MIN_DAILY_GOAL_MINUTES,
             LimitSettings.MAX_DAILY_GOAL_MINUTES
         )
-        val ordered = recentDays.filter { it.dayKey <= todayKey }.sortedBy { it.dayKey }
-        val todayStats = ordered.lastOrNull { it.dayKey == todayKey } ?: DayStats(dayKey = todayKey)
+        val recorded = recentDays
+            .filter { it.dayKey <= todayKey && StatsLogic.isRecorded(it) }
+            .sortedBy { it.dayKey }
+        val todayStats = recorded.lastOrNull { it.dayKey == todayKey } ?: DayStats(dayKey = todayKey)
         val todayMinutes = toMinutes(todayStats.scrollMillis)
 
-        val pastDays = ordered.filter { it.dayKey < todayKey }
-        var pastStreak = 0
-        for (i in pastDays.indices.reversed()) {
-            if (toMinutes(pastDays[i].scrollMillis) <= goalMinutes) {
-                pastStreak++
-            } else {
-                break
-            }
-        }
-        val streakDays = if (todayMinutes <= goalMinutes) pastStreak + 1 else 0
+        val streakDays = computeStreak(recorded, goalMinutes, todayKey)
 
-        val trackedDays = ordered.filter { it.opens > 0 || it.scrollMillis > 0L }
+        val trackedDays = recorded.filter { it.opens > 0 || it.scrollMillis > 0L }
         val timeSavedMinutes = if (trackedDays.size < MIN_TRACKED_DAYS_FOR_BASELINE) {
             null
         } else {
@@ -65,9 +61,11 @@ object InsightsLogic {
                 .average()
                 .roundToInt()
             val firstTrackedKey = trackedDays.first().dayKey
-            ordered
-                .takeLast(TIME_SAVED_WINDOW_DAYS)
-                .filter { it.dayKey >= firstTrackedKey }
+            val windowCutoff = StatsLogic.shiftDayKey(todayKey, -(TIME_SAVED_WINDOW_DAYS - 1))
+                ?: firstTrackedKey
+            val effectiveCutoff = if (windowCutoff > firstTrackedKey) windowCutoff else firstTrackedKey
+            recorded
+                .filter { it.dayKey >= effectiveCutoff }
                 .sumOf { day -> maxOf(0, baseline - toMinutes(day.scrollMillis)) }
         }
 
@@ -78,6 +76,51 @@ object InsightsLogic {
             timeSavedMinutes = timeSavedMinutes
         )
     }
+
+    /**
+     * Computes the streak over past recorded days strictly before [todayKey].
+     */
+    fun computeStreak(
+        recordedDays: List<DayStats>,
+        goalMinutes: Int,
+        todayKey: String
+    ): Int {
+        val pastByKey = recordedDays
+            .filter { it.dayKey < todayKey && StatsLogic.isRecorded(it) }
+            .associateBy { it.dayKey }
+        if (pastByKey.isEmpty()) return 0
+
+        val firstKey = pastByKey.keys.minOrNull() ?: return 0
+        var streak = 0
+        var lastMissIndex: Int? = null
+        var i = 0
+
+        while (true) {
+            val dayKey = StatsLogic.shiftDayKey(todayKey, -(i + 1)) ?: break
+            if (dayKey < firstKey) break
+
+            val record = pastByKey[dayKey]
+            val isFocusDay = record != null &&
+                record.monitored &&
+                toMinutes(record.scrollMillis) <= goalMinutes
+
+            if (isFocusDay) {
+                streak++
+            } else {
+                val prevMiss = lastMissIndex
+                if (prevMiss != null && (i - prevMiss) < TIME_SAVED_WINDOW_DAYS) {
+                    break
+                }
+                lastMissIndex = i
+            }
+            i++
+        }
+
+        return streak
+    }
+
+    fun isFocusDay(day: DayStats?, goalMinutes: Int): Boolean =
+        day != null && day.monitored && toMinutes(day.scrollMillis) <= goalMinutes
 
     private fun toMinutes(scrollMillis: Long): Int =
         (scrollMillis.coerceAtLeast(0L) / 60_000L).toInt()

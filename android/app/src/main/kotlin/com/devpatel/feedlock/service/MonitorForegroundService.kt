@@ -18,6 +18,7 @@ import com.devpatel.feedlock.MainActivity
 import com.devpatel.feedlock.channel.PermissionManager
 import com.devpatel.feedlock.data.PrefsRepository
 import com.devpatel.feedlock.data.SettingsRepository
+import com.devpatel.feedlock.data.StatsLogic
 import com.devpatel.feedlock.data.StatsRepository
 import com.devpatel.feedlock.data.TodoRepository
 
@@ -42,6 +43,7 @@ class MonitorForegroundService : Service() {
     private var isInstagramForeground: Boolean = false
     private var wasPermissionRevoked: Boolean = false
     private var hasSentTenMinNotification: Boolean = false
+    private var lastMonitoredDayKey: String? = null
     private val pollRunnable = object : Runnable {
         override fun run() {
             tick()
@@ -97,6 +99,15 @@ class MonitorForegroundService : Service() {
             // permission-revoked overlay before resuming normal detection.
             wasPermissionRevoked = false
             stopOverlay()
+        }
+
+        val todayKey = StatsLogic.todayKey()
+        if (todayKey != lastMonitoredDayKey) {
+            try {
+                StatsRepository(this).recordMonitored()
+                lastMonitoredDayKey = todayKey
+            } catch (_: Exception) {
+            }
         }
 
         val instagramInForeground = isInstagramCurrentlyForeground()
