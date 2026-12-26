@@ -10,6 +10,7 @@ import 'package:feedlock/core/widgets/usage_bar_chart.dart';
 import 'package:feedlock/features/dashboard/dashboard_screen.dart';
 import 'package:feedlock/features/limits/limits_screen.dart';
 import 'package:feedlock/features/todo/todo_edit_sheet.dart';
+import 'package:feedlock/features/usage/usage_screen.dart';
 import 'package:feedlock/models/todo_item.dart';
 
 void main() {
@@ -166,7 +167,7 @@ void main() {
     });
 
     testWidgets(
-        'DashboardScreen shows error state when getDailyStats returns null',
+        'UsageScreen shows error state when getDailyStats returns null',
         (tester) async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
@@ -191,8 +192,6 @@ void main() {
             };
           case 'getPauseEnabled':
             return true;
-          case 'getTodos':
-            return <Map<String, Object?>>[];
           default:
             return null;
         }
@@ -201,7 +200,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.theme,
-          home: const DashboardScreen(),
+          home: const UsageScreen(),
         ),
       );
       await tester.pump();
@@ -214,7 +213,7 @@ void main() {
     });
 
     testWidgets(
-        'DashboardScreen renders valid empty responses and skips unparseable dayKey',
+        'UsageScreen renders valid empty responses and skips unparseable dayKey',
         (tester) async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
@@ -252,8 +251,54 @@ void main() {
             };
           case 'getPauseEnabled':
             return true;
+          default:
+            return null;
+        }
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.theme,
+          home: const UsageScreen(),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('Not opened today'), findsOneWidget);
+
+      final chart = tester.widget<UsageBarChart>(find.byType(UsageBarChart));
+      expect(chart.days.length, 1);
+      expect(chart.days.single.date, DateTime(2026, 12, 7));
+    });
+
+    testWidgets('DashboardScreen renders valid empty responses', (tester) async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'getDashboardState':
+            return {
+              'isMonitoring': false,
+              'todayUsageMillis': 0,
+              'currentSessionMillis': 0,
+              'isCooldownActive': false,
+              'cooldownRemainingMillis': 0,
+              'lastSessionDurationMillis': 0,
+            };
+          case 'getInsights':
+            return {
+              'todayMinutes': 0,
+              'goalMinutes': 60,
+              'streakDays': 1,
+              'timeSavedMinutes': null,
+            };
           case 'getTodos':
             return <Map<String, Object?>>[];
+          case 'getProjects':
+            return {
+              'activeId': null,
+              'projects': <Map<String, Object?>>[],
+            };
           default:
             return null;
         }
@@ -268,12 +313,8 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      expect(find.text('Not opened today'), findsOneWidget);
       expect(find.text('No tasks yet. Tap + to add one.'), findsOneWidget);
-
-      final chart = tester.widget<UsageBarChart>(find.byType(UsageBarChart));
-      expect(chart.days.length, 1);
-      expect(chart.days.single.date, DateTime(2026, 12, 7));
+      expect(find.text('Choose a project'), findsOneWidget);
     });
 
     testWidgets('TodoEditSheet shows error message when addTodo returns null',

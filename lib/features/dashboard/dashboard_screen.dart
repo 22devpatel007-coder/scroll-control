@@ -3,34 +3,32 @@ import 'package:flutter/material.dart';
 import '../../core/channels/limits_channel.dart';
 import '../../core/channels/monitor_channel.dart';
 import '../../core/channels/project_channel.dart';
-import '../../core/channels/stats_channel.dart';
 import '../../core/channels/todo_channel.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/app_card.dart';
 import '../../core/widgets/app_chip.dart';
 import '../../core/widgets/goal_ring.dart';
-import '../../core/widgets/list_row.dart';
-import '../../core/widgets/section_header.dart';
 import '../../core/widgets/status_pill.dart';
-import '../../core/widgets/usage_bar_chart.dart';
-import '../../models/daily_stats.dart';
 import '../../models/dashboard_state.dart';
 import '../../models/insights.dart';
 import '../../models/project.dart';
 import '../../models/todo_item.dart';
 
 class DashboardScreen extends StatefulWidget {
+  final VoidCallback? onOpenUsage;
   final VoidCallback? onOpenTasks;
   final VoidCallback? onAddTask;
-  final VoidCallback? onOpenLimits;
-  final VoidCallback? onOpenProjects;
+  final VoidCallback? onOpenProjectsTab;
+  final ValueChanged<String>? onOpenProjectDetail;
   final ValueNotifier<int>? projectsRefreshTrigger;
 
   const DashboardScreen({
     super.key,
+    this.onOpenUsage,
     this.onOpenTasks,
     this.onAddTask,
-    this.onOpenLimits,
-    this.onOpenProjects,
+    this.onOpenProjectsTab,
+    this.onOpenProjectDetail,
     this.projectsRefreshTrigger,
   });
 
@@ -40,15 +38,6 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   static const _pollInterval = Duration(seconds: 1);
-  static const List<String> _weekdays = [
-    'Mon',
-    'Tue',
-    'Wed',
-    'Thu',
-    'Fri',
-    'Sat',
-    'Sun',
-  ];
   static const List<String> _months = [
     'Jan',
     'Feb',
@@ -65,10 +54,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   ];
 
   DashboardState _state = DashboardState.empty;
-  List<DailyStats> _stats = const [];
   InsightsData _insights = InsightsData.empty();
   List<TodoItem> _openTasks = const [];
-  bool _pauseEnabled = true;
   bool _loading = true;
   bool _hasLoadError = false;
   Project? _activeProject;
@@ -80,7 +67,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     _startPolling();
-    widget.projectsRefreshTrigger?.addListener(_loadProjects);
+    widget.projectsRefreshTrigger?.addListener(_refreshAll);
     _loadProjects();
   }
 
@@ -88,8 +75,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void didUpdateWidget(covariant DashboardScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.projectsRefreshTrigger != widget.projectsRefreshTrigger) {
-      oldWidget.projectsRefreshTrigger?.removeListener(_loadProjects);
-      widget.projectsRefreshTrigger?.addListener(_loadProjects);
+      oldWidget.projectsRefreshTrigger?.removeListener(_refreshAll);
+      widget.projectsRefreshTrigger?.addListener(_refreshAll);
     }
   }
 
@@ -128,18 +115,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
     try {
       final results = await Future.wait<Object?>([
         MonitorChannel.instance.getDashboardState(),
-        StatsChannel.instance.getDailyStats(days: 7),
         LimitsChannel.instance.getInsights(),
-        StatsChannel.instance.getPauseEnabled(),
         TodoChannel.instance.getTodos(),
       ]);
       if (!mounted) return;
-      final todos = results[4] as List<TodoItem>;
+      final todos = results[2] as List<TodoItem>;
       setState(() {
         _state = results[0] as DashboardState;
-        _stats = results[1] as List<DailyStats>;
-        _insights = results[2] as InsightsData;
-        _pauseEnabled = results[3] as bool;
+        _insights = results[1] as InsightsData;
         _openTasks = todos.where((t) => !t.done).take(3).toList();
         _loading = false;
         _hasLoadError = false;
@@ -150,25 +133,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _loading = false;
         _hasLoadError = true;
       });
-    }
-  }
-
-  Future<void> _togglePause(bool enabled) async {
-    final previous = _pauseEnabled;
-    setState(() => _pauseEnabled = enabled);
-    try {
-      await StatsChannel.instance.setPauseEnabled(enabled);
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _pauseEnabled = previous);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            duration: Duration(seconds: 5),
-            content: Text("Couldn't update pause setting. Please try again."),
-          ),
-        );
     }
   }
 
@@ -281,7 +245,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   void dispose() {
-    widget.projectsRefreshTrigger?.removeListener(_loadProjects);
+    widget.projectsRefreshTrigger?.removeListener(_refreshAll);
     _pollTimer?.cancel();
     super.dispose();
   }
@@ -313,10 +277,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
               children: [
                 _buildHeader(),
-                const SizedBox(height: AppTheme.dashboardGap),
-                Text(
-                  "Couldn't load your usage. Pull down to try again.",
-                  style: AppTheme.body.copyWith(color: AppTheme.textSecondary),
+                const SizedBox(height: AppTheme.space16),
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        "Couldn't load your usage. Pull down to try again.",
+                        style: AppTheme.body.copyWith(
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: AppTheme.space12),
+                      TextButton(
+                        onPressed: _refreshAll,
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(0, AppTheme.touchTargetMin),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppTheme.space12,
+                          ),
+                        ),
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -324,9 +308,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
       );
     }
-
-    final todayOpens = _stats.isNotEmpty ? _stats.last.opens : 0;
-    final dayUsages = _buildDayUsages(_stats);
 
     return Scaffold(
       backgroundColor: AppTheme.background,
@@ -342,23 +323,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
               AppTheme.space24,
             ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _buildHeader(),
-                const SizedBox(height: AppTheme.dashboardGap),
-                _buildHero(todayOpens),
-                const SizedBox(height: AppTheme.dashboardGap),
-                _buildDailyGoalBlock(),
-                const SizedBox(height: AppTheme.dashboardGap),
-                UsageBarChart(days: dayUsages),
-                const SizedBox(height: AppTheme.dashboardGap),
-                _buildLast7Days(),
-                const SizedBox(height: AppTheme.dashboardGap),
-                _buildTasksSection(),
-                const SizedBox(height: AppTheme.dashboardGap),
-                _buildProjectsRow(),
-                const SizedBox(height: AppTheme.dashboardGap),
-                _buildPauseRow(),
+                const SizedBox(height: AppTheme.space16),
+                if (_state.isCooldownActive) ...[
+                  _buildCooldownCard(),
+                  const SizedBox(height: AppTheme.space12),
+                ],
+                _buildUsageCard(),
+                const SizedBox(height: AppTheme.space12),
+                _buildActiveProjectCard(),
+                const SizedBox(height: AppTheme.space12),
+                _buildTasksCard(),
               ],
             ),
           ),
@@ -368,111 +345,227 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildHeader() {
+    final pill = StatusPill(
+      label: _state.isMonitoring ? 'Monitoring on' : 'Monitoring off',
+      icon: Icons.verified_user_outlined,
+      iconColor:
+          _state.isMonitoring ? AppTheme.success : AppTheme.textSecondary,
+    );
+    final helpButton = IconButton(
+      onPressed: _showHelpSheet,
+      tooltip: 'Help',
+      constraints: const BoxConstraints(
+        minWidth: AppTheme.touchTargetMin,
+        minHeight: AppTheme.touchTargetMin,
+      ),
+      icon: const Icon(
+        Icons.help_outline,
+        size: 22,
+        color: AppTheme.textSecondary,
+      ),
+    );
+
+    final scale = MediaQuery.textScalerOf(context).scale(1.0);
+    if (scale > 1.15) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text('Feedlock', style: AppTheme.title),
+                ),
+              ),
+              helpButton,
+            ],
+          ),
+          const SizedBox(height: AppTheme.space4),
+          pill,
+        ],
+      );
+    }
+
     return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 44),
+      constraints: const BoxConstraints(minHeight: AppTheme.touchTargetMin),
       child: Row(
         children: [
           Expanded(
             child: Semantics(
               header: true,
-              child: Text('Feedlock', style: AppTheme.title),
+              child: Text(
+                'Feedlock',
+                style: AppTheme.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ),
-          StatusPill(
-            label: _state.isMonitoring ? 'Monitoring on' : 'Monitoring off',
-            icon: Icons.verified_user_outlined,
-            iconColor: _state.isMonitoring
-                ? AppTheme.success
-                : AppTheme.textSecondary,
+          const SizedBox(width: AppTheme.space8),
+          pill,
+          helpButton,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCooldownCard() {
+    final remaining = formatCountdown(_state.cooldownRemaining);
+    return Semantics(
+      label: 'Cooldown active, $remaining left',
+      child: AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.lock_outline,
+                  size: 18,
+                  color: AppTheme.dangerText,
+                ),
+                const SizedBox(width: AppTheme.space8),
+                Flexible(
+                  child: Text(
+                    'Cooldown active',
+                    style: AppTheme.section.copyWith(
+                      color: AppTheme.dangerText,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppTheme.space8),
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.end,
+              spacing: AppTheme.space8,
+              runSpacing: AppTheme.space4,
+              children: [
+                Text(
+                  remaining,
+                  style: AppTheme.countdown.copyWith(
+                    fontSize: 36,
+                    height: 42 / 36,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text(
+                    'left',
+                    style: AppTheme.unit,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUsageCard() {
+    final goal = _insights.goalMinutes;
+    final hasValidGoal = goal > 0;
+    final today =
+        hasValidGoal ? _insights.todayMinutes : _state.todayUsage.inMinutes;
+    final progress = hasValidGoal ? today / goal : 0.0;
+    final over = hasValidGoal && today > goal;
+    final percent = (progress.clamp(0.0, 1.0) * 100).floor();
+
+    final String valueText;
+    final String unitText;
+    if (today < 60) {
+      valueText = '$today';
+      unitText = 'min';
+    } else {
+      final hours = today ~/ 60;
+      final mins = (today % 60).toString().padLeft(2, '0');
+      valueText = '$hours:$mins';
+      unitText = 'h';
+    }
+
+    return AppCard(
+      onTap: widget.onOpenUsage,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          GoalRing(
+            progress: progress,
+            over: over,
+            semanticsLabel: hasValidGoal
+                ? 'Daily goal, $today of $goal minutes'
+                : 'No daily goal set',
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppTheme.space8),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  hasValidGoal ? '$percent%' : '--',
+                  style: hasValidGoal
+                      ? AppTheme.item
+                      : AppTheme.item.copyWith(color: AppTheme.textSecondary),
+                ),
+              ),
+            ),
           ),
-          IconButton(
-            onPressed: _showHelpSheet,
-            tooltip: 'Help',
-            constraints: const BoxConstraints(
-              minWidth: AppTheme.touchTargetMin,
-              minHeight: AppTheme.touchTargetMin,
+          const SizedBox(width: AppTheme.space16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Time on Instagram today',
+                  style: AppTheme.caption,
+                ),
+                const SizedBox(height: AppTheme.space4),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.end,
+                  spacing: AppTheme.space4,
+                  runSpacing: 2,
+                  children: [
+                    Text(valueText, style: AppTheme.value),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(unitText, style: AppTheme.unit),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppTheme.space4),
+                Text(
+                  hasValidGoal ? '$today of $goal min' : 'No daily goal set.',
+                  style: AppTheme.body.copyWith(color: AppTheme.textSecondary),
+                ),
+                if (over) ...[
+                  const SizedBox(height: AppTheme.space4),
+                  Text(
+                    'Over goal by ${today - goal} min',
+                    style: AppTheme.caption.copyWith(
+                      color: AppTheme.dangerText,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: AppTheme.space8),
+                _buildStatusLine(),
+              ],
             ),
-            icon: const Icon(
-              Icons.help_outline,
-              size: 22,
-              color: AppTheme.textSecondary,
-            ),
+          ),
+          const SizedBox(width: AppTheme.space8),
+          const Icon(
+            Icons.chevron_right,
+            size: 20,
+            color: AppTheme.textSecondary,
           ),
         ],
       ),
     );
   }
 
-  Widget _buildHero(int todayOpens) {
-    final totalMinutes = _state.todayUsage.inMinutes;
-    final String valueText;
-    final String unitText;
-    if (totalMinutes < 60) {
-      valueText = '$totalMinutes';
-      unitText = 'min';
-    } else {
-      final hours = totalMinutes ~/ 60;
-      final mins = (totalMinutes % 60).toString().padLeft(2, '0');
-      valueText = '$hours:$mins';
-      unitText = 'h';
-    }
-
-    final String opensText;
-    if (todayOpens == 0) {
-      opensText = 'Not opened today';
-    } else if (todayOpens == 1) {
-      opensText = 'Opened 1 time';
-    } else {
-      opensText = 'Opened $todayOpens times';
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            const Icon(
-              Icons.schedule,
-              size: 16,
-              color: AppTheme.textSecondary,
-            ),
-            const SizedBox(width: AppTheme.space4),
-            Flexible(
-              child: Text(
-                'Time on Instagram today',
-                style: AppTheme.caption,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppTheme.space8),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            Text(valueText, style: AppTheme.hero),
-            const SizedBox(width: AppTheme.space4),
-            Text(unitText, style: AppTheme.unit),
-          ],
-        ),
-        const SizedBox(height: AppTheme.space4),
-        Text(
-          opensText,
-          style: AppTheme.body.copyWith(color: AppTheme.textSecondary),
-        ),
-        const SizedBox(height: AppTheme.space12),
-        _buildStatusLine(),
-      ],
-    );
-  }
-
   Widget _buildStatusLine() {
     if (_state.isCooldownActive) {
-      final text =
-          'Cooldown active · ${formatCountdown(_state.cooldownRemaining)} left';
       return Semantics(
-        label: text,
+        label: 'Cooldown active',
         child: Row(
           children: [
             const Icon(
@@ -483,9 +576,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
             const SizedBox(width: AppTheme.space8),
             Flexible(
               child: Text(
-                text,
-                style: AppTheme.body.copyWith(color: AppTheme.dangerText),
-                overflow: TextOverflow.ellipsis,
+                'Cooldown active',
+                style: AppTheme.caption.copyWith(color: AppTheme.dangerText),
               ),
             ),
           ],
@@ -494,9 +586,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
 
     if (_state.isMonitoring) {
-      const text = 'Instagram is available';
       return Semantics(
-        label: text,
+        label: 'Instagram is available',
         child: Row(
           children: [
             const Icon(
@@ -507,9 +598,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
             const SizedBox(width: AppTheme.space8),
             Flexible(
               child: Text(
-                text,
-                style: AppTheme.body,
-                overflow: TextOverflow.ellipsis,
+                'Instagram is available',
+                style: AppTheme.caption.copyWith(color: AppTheme.textPrimary),
               ),
             ),
           ],
@@ -521,157 +611,167 @@ class _DashboardScreenState extends State<DashboardScreen> {
       label: 'Monitoring is off',
       child: Text(
         'Monitoring is off',
-        style: AppTheme.body.copyWith(color: AppTheme.textSecondary),
+        style: AppTheme.caption,
       ),
     );
   }
 
-  Widget _buildDailyGoalBlock() {
-    final goal = _insights.goalMinutes;
-    final hasValidGoal = goal > 0;
+  Widget _buildActiveProjectCard() {
+    final active = _activeProject;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SectionHeader(
-          title: 'Daily goal',
-          trailing: _InlineLink(
-            label: 'Edit',
-            onTap: widget.onOpenLimits,
-          ),
-        ),
-        const SizedBox(height: AppTheme.space12),
-        if (!hasValidGoal)
-          ListRow(
-            minHeight: AppTheme.touchTargetMin,
-            isLast: true,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'No daily goal set.',
-                    style: AppTheme.body.copyWith(color: AppTheme.textSecondary),
+    if (active == null && _projectsError) {
+      return AppCard(
+        onTap: widget.onOpenProjectsTab,
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Projects', style: AppTheme.caption),
+                  const SizedBox(height: AppTheme.space4),
+                  Text(
+                    "Couldn't load projects",
+                    style: AppTheme.body.copyWith(color: AppTheme.dangerText),
                   ),
-                ),
-                TextButton(
-                  onPressed: widget.onOpenLimits,
-                  child: const Text('Set goal'),
-                ),
-              ],
+                ],
+              ),
             ),
-          )
-        else ...[
-          _buildGoalRingRow(),
-          const SizedBox(height: AppTheme.space16),
-          ListRow(
-            minHeight: 40,
-            child: Row(
-              children: [
-                Expanded(child: Text('Streak', style: AppTheme.body)),
-                Text(
-                  _insights.streakDays == 1
-                      ? '1 day'
-                      : '${_insights.streakDays} days',
-                  style: AppTheme.body.copyWith(color: AppTheme.textSecondary),
-                ),
-              ],
+            const SizedBox(width: AppTheme.space8),
+            const Icon(
+              Icons.chevron_right,
+              size: 20,
+              color: AppTheme.textSecondary,
             ),
-          ),
-          ListRow(
-            minHeight: 40,
-            isLast: true,
-            child: Row(
-              children: [
-                Expanded(child: Text('Time saved', style: AppTheme.body)),
-                Text(
-                  _formatTimeSaved(_insights.timeSavedMinutes),
-                  style: AppTheme.body.copyWith(color: AppTheme.textSecondary),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildGoalRingRow() {
-    final goal = _insights.goalMinutes;
-    final today = _insights.todayMinutes;
-    final progress = goal > 0 ? today / goal : 0.0;
-    final over = goal > 0 && today > goal;
-    final percent = (progress.clamp(0.0, 1.0) * 100).floor();
-
-    return Row(
-      children: [
-        GoalRing(
-          progress: progress,
-          over: over,
-          semanticsLabel: 'Daily goal, $today of $goal minutes',
-          child: Text('$percent%', style: AppTheme.item),
+          ],
         ),
-        const SizedBox(width: AppTheme.space16),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('$today of $goal min', style: AppTheme.item),
-              const SizedBox(height: AppTheme.space4),
-              Text('Scroll time today', style: AppTheme.caption),
-              if (over) ...[
+      );
+    }
+
+    if (active != null) {
+      final nextStep = active.nextStep;
+      final hasSteps = active.totalCount > 0;
+      final allDone = hasSteps && active.doneCount == active.totalCount;
+
+      return AppCard(
+        onTap: widget.onOpenProjectDetail != null
+            ? () => widget.onOpenProjectDetail!(active.id)
+            : null,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Projects',
+                    style: AppTheme.caption,
+                  ),
+                  const SizedBox(height: AppTheme.space4),
+                  Text(
+                    active.title,
+                    style: AppTheme.item.copyWith(
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: AppTheme.space4),
+                  Text(
+                    nextStep != null
+                        ? nextStep.text
+                        : (hasSteps ? 'All steps done' : 'No steps yet'),
+                    style: AppTheme.title.copyWith(
+                      color: nextStep != null
+                          ? AppTheme.textPrimary
+                          : (allDone
+                              ? AppTheme.success
+                              : AppTheme.textSecondary),
+                    ),
+                  ),
+                  if (hasSteps) ...[
+                    const SizedBox(height: AppTheme.space12),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(AppTheme.radiusBar),
+                      child: LinearProgressIndicator(
+                        value: active.progress.clamp(0.0, 1.0),
+                        minHeight: 6,
+                        backgroundColor: AppTheme.raised,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          allDone ? AppTheme.success : AppTheme.textPrimary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppTheme.space8),
+                    Text(
+                      '${active.doneCount} of ${active.totalCount} done',
+                      style: AppTheme.caption,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: AppTheme.space8),
+            const Icon(
+              Icons.chevron_right,
+              size: 20,
+              color: AppTheme.textSecondary,
+            ),
+          ],
+        ),
+      );
+    }
+
+    return AppCard(
+      onTap: widget.onOpenProjectsTab,
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Projects', style: AppTheme.caption),
                 const SizedBox(height: AppTheme.space4),
                 Text(
-                  'Over goal by ${today - goal} min',
-                  style: AppTheme.caption.copyWith(color: AppTheme.dangerText),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildLast7Days() {
-    final rows = _stats.reversed.toList();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SectionHeader(title: 'Last 7 days'),
-        const SizedBox(height: AppTheme.space8),
-        for (var i = 0; i < rows.length; i++)
-          ListRow(
-            minHeight: 40,
-            isLast: i == rows.length - 1,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    i == 0 ? 'Today' : _formatDayLabel(rows[i].dayKey),
-                    style: AppTheme.body,
-                    overflow: TextOverflow.ellipsis,
+                  _projectsLoaded ? 'Choose a project' : 'Loading projects...',
+                  style: AppTheme.title.copyWith(
+                    color: _projectsLoaded
+                        ? AppTheme.textPrimary
+                        : AppTheme.textSecondary,
                   ),
-                ),
-                Text(
-                  _formatDayUsage(rows[i]),
-                  style: AppTheme.caption,
                 ),
               ],
             ),
           ),
-      ],
+          const SizedBox(width: AppTheme.space8),
+          const Icon(
+            Icons.chevron_right,
+            size: 20,
+            color: AppTheme.textSecondary,
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _buildTasksSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SectionHeader(
-          title: 'Tasks',
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
+  Widget _buildTasksCard() {
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(
+        AppTheme.space16,
+        AppTheme.space8,
+        AppTheme.space8,
+        AppTheme.space12,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text('Tasks', style: AppTheme.section),
+                ),
+              ),
               _InlineLink(
                 label: 'See all',
                 onTap: widget.onOpenTasks,
@@ -691,179 +791,58 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ],
           ),
-        ),
-        const SizedBox(height: AppTheme.space8),
-        if (_openTasks.isEmpty)
-          ListRow(
-            minHeight: 56,
-            isLast: true,
-            child: Text(
-              'No tasks yet. Tap + to add one.',
-              style: AppTheme.body.copyWith(color: AppTheme.textSecondary),
-            ),
-          )
-        else
-          for (var i = 0; i < _openTasks.length; i++)
-            ListRow(
-              minHeight: 56,
-              isLast: i == _openTasks.length - 1,
-              onTap: widget.onOpenTasks,
-              child: _TaskRowContent(
-                todo: _openTasks[i],
-                dueText: _openTasks[i].dueAt != null
-                    ? _formatDue(_openTasks[i].dueAt!)
-                    : null,
-                onComplete: () => _completeTask(_openTasks[i]),
+          if (_openTasks.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                0,
+                AppTheme.space8,
+                AppTheme.space8,
+                AppTheme.space8,
               ),
-            ),
-      ],
-    );
-  }
-
-  Widget _buildProjectsRow() {
-    final active = _activeProject;
-    final String? progressText =
-        active != null && active.totalCount > 0 ? active.progressLabel : null;
-    final nextStep = active?.nextStep;
-
-    final String subtitle;
-    if (active == null) {
-      subtitle = _projectsError
-          ? "Couldn't load projects"
-          : (_projectsLoaded ? 'No active project' : 'Open projects');
-    } else if (progressText != null) {
-      subtitle = '${active.title} · $progressText';
-    } else {
-      subtitle = active.title;
-    }
-
-    return ListRow(
-      minHeight: 56,
-      isLast: true,
-      onTap: widget.onOpenProjects,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppTheme.space12),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Projects',
-                    style: AppTheme.item,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: AppTheme.space4),
-                  Text(
-                    subtitle,
-                    style: AppTheme.caption.copyWith(
-                      color: active == null && _projectsError
-                          ? AppTheme.dangerText
-                          : AppTheme.textSecondary,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (active != null && nextStep != null) ...[
-                    const SizedBox(height: AppTheme.space4),
-                    Text(
-                      'Next: ${nextStep.text}',
-                      style: AppTheme.caption,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ],
+              child: Text(
+                'No tasks yet. Tap + to add one.',
+                style: AppTheme.body.copyWith(color: AppTheme.textSecondary),
               ),
-            ),
-            const SizedBox(width: AppTheme.space8),
-            const Icon(
-              Icons.chevron_right,
-              size: 20,
-              color: AppTheme.textSecondary,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPauseRow() {
-    return ListRow(
-      minHeight: 56,
-      isLast: true,
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('Pause screen', style: AppTheme.item),
-                Text(
-                  'Show a 10s pause with top task when opening Instagram',
-                  style: AppTheme.caption,
+            )
+          else
+            for (var i = 0; i < _openTasks.length; i++) ...[
+              if (i > 0)
+                const Padding(
+                  padding: EdgeInsets.only(right: AppTheme.space8),
+                  child: Divider(
+                    color: AppTheme.divider,
+                    height: AppTheme.borderWidth,
+                    thickness: AppTheme.borderWidth,
+                  ),
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(width: AppTheme.space12),
-          Switch(
-            value: _pauseEnabled,
-            onChanged: _togglePause,
-          ),
+              InkWell(
+                onTap: widget.onOpenTasks,
+                borderRadius: BorderRadius.circular(AppTheme.radiusBar),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: AppTheme.touchTargetMin,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      0,
+                      AppTheme.space4,
+                      AppTheme.space8,
+                      AppTheme.space4,
+                    ),
+                    child: _TaskRowContent(
+                      todo: _openTasks[i],
+                      dueText: _openTasks[i].dueAt != null
+                          ? _formatDue(_openTasks[i].dueAt!)
+                          : null,
+                      onComplete: () => _completeTask(_openTasks[i]),
+                    ),
+                  ),
+                ),
+              ),
+            ],
         ],
       ),
     );
-  }
-
-  static String _formatTimeSaved(int? minutes) {
-    if (minutes == null) return 'Collecting data';
-    if (minutes < 60) return '$minutes min';
-    return '${minutes ~/ 60} h ${minutes % 60} min';
-  }
-
-  static String _formatDayUsage(DailyStats stat) {
-    if (stat.opens == 0) return 'Not opened';
-    final opensLabel = stat.opens == 1 ? '1 time' : '${stat.opens} times';
-    return '$opensLabel · ${stat.scrollMinutes} min';
-  }
-
-  static String _formatDayLabel(String dayKey) {
-    final date = _parseDayKey(dayKey);
-    if (date == null) return dayKey.isEmpty ? '-' : dayKey;
-    final weekday = _weekdays[date.weekday - 1];
-    final month = _months[date.month - 1];
-    return '$weekday, ${date.day} $month';
-  }
-
-  static List<DayUsage> _buildDayUsages(List<DailyStats> stats) {
-    final result = <DayUsage>[];
-    for (final s in stats) {
-      final date = _parseDayKey(s.dayKey);
-      if (date == null) continue;
-      result.add(
-        DayUsage(
-          date: date,
-          minutes: s.scrollMinutes,
-          opens: s.opens,
-        ),
-      );
-    }
-    return result;
-  }
-
-  static DateTime? _parseDayKey(String dayKey) {
-    final parts = dayKey.split('-');
-    if (parts.length != 3) return null;
-    final y = int.tryParse(parts[0]);
-    final m = int.tryParse(parts[1]);
-    final d = int.tryParse(parts[2]);
-    if (y == null || m == null || d == null) return null;
-    return DateTime(y, m, d);
   }
 
   static String _formatDue(DateTime dt) {
@@ -961,7 +940,7 @@ class _TaskRowContent extends StatelessWidget {
               Text(
                 todo.title,
                 style: AppTheme.item,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
               if (dueText != null)
