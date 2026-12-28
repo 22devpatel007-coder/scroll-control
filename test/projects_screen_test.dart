@@ -690,5 +690,255 @@ void main() {
       expect(find.text('Cooldown active'), findsWidgets);
       expect(find.text('05:00'), findsOneWidget);
     });
+
+    testWidgets('shows Active chip and routes to detail when pinned',
+        (tester) async {
+      String? openedDetailId;
+      var openedProjectsTab = false;
+
+      mockDashboardHandlers(
+        onGetProjects: () async => {
+          'activeId': 'p1',
+          'projects': [
+            {
+              'id': 'p1',
+              'title': 'Pinned Project',
+              'understanding': '',
+              'status': 1,
+              'createdAt': 1700000000000,
+              'steps': [
+                {'id': 's1', 'text': 'Ship it', 'done': false, 'taskPending': false},
+              ],
+            },
+          ],
+        },
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.theme,
+          home: DashboardScreen(
+            onOpenProjectDetail: (id) => openedDetailId = id,
+            onOpenProjectsTab: () => openedProjectsTab = true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pinned Project'), findsOneWidget);
+      expect(find.text('Active'), findsOneWidget);
+      expect(find.text('Building'), findsNothing);
+      expect(find.text('Ship it'), findsOneWidget);
+
+      await tester.tap(find.text('Pinned Project'));
+      await tester.pumpAndSettle();
+
+      expect(openedDetailId, 'p1');
+      expect(openedProjectsTab, isFalse);
+    });
+
+    testWidgets('shows Building chip and routes to detail on Building fallback',
+        (tester) async {
+      String? openedDetailId;
+      var openedProjectsTab = false;
+
+      mockDashboardHandlers(
+        onGetProjects: () async => {
+          'activeId': null,
+          'projects': [
+            {
+              'id': 'p-build',
+              'title': 'Fallback Build',
+              'understanding': '',
+              'status': 1,
+              'createdAt': 1700000002000,
+              'steps': [
+                {'id': 's1', 'text': 'Build UI', 'done': false, 'taskPending': false},
+              ],
+            },
+            {
+              'id': 'p-idea',
+              'title': 'Older Idea',
+              'understanding': '',
+              'status': 0,
+              'createdAt': 1700000001000,
+              'steps': <Map<String, Object?>>[],
+            },
+          ],
+        },
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.theme,
+          home: DashboardScreen(
+            onOpenProjectDetail: (id) => openedDetailId = id,
+            onOpenProjectsTab: () => openedProjectsTab = true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Fallback Build'), findsOneWidget);
+      expect(find.text('Building'), findsOneWidget);
+      expect(find.text('Active'), findsNothing);
+      expect(find.text('Build UI'), findsOneWidget);
+
+      await tester.tap(find.text('Fallback Build'));
+      await tester.pumpAndSettle();
+
+      expect(openedDetailId, 'p-build');
+      expect(openedProjectsTab, isFalse);
+    });
+
+    testWidgets('shows Idea chip and routes to detail on Idea fallback',
+        (tester) async {
+      String? openedDetailId;
+      var openedProjectsTab = false;
+
+      mockDashboardHandlers(
+        onGetProjects: () async => {
+          'activeId': null,
+          'projects': [
+            {
+              'id': 'p-idea',
+              'title': 'Fallback Idea',
+              'understanding': '',
+              'status': 0,
+              'createdAt': 1700000002000,
+              'steps': <Map<String, Object?>>[],
+            },
+            {
+              'id': 'p-done',
+              'title': 'Finished Work',
+              'understanding': '',
+              'status': 2,
+              'createdAt': 1700000001000,
+              'steps': <Map<String, Object?>>[],
+            },
+          ],
+        },
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.theme,
+          home: DashboardScreen(
+            onOpenProjectDetail: (id) => openedDetailId = id,
+            onOpenProjectsTab: () => openedProjectsTab = true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Fallback Idea'), findsOneWidget);
+      expect(find.text('Idea'), findsOneWidget);
+      expect(find.text('Active'), findsNothing);
+      expect(find.text('No steps yet'), findsOneWidget);
+
+      await tester.tap(find.text('Fallback Idea'));
+      await tester.pumpAndSettle();
+
+      expect(openedDetailId, 'p-idea');
+      expect(openedProjectsTab, isFalse);
+    });
+
+    testWidgets(
+        'shows Done chip, Completed text in success color, and routes to Projects tab when Done fallback has no open steps',
+        (tester) async {
+      String? openedDetailId;
+      var openedProjectsTab = false;
+
+      mockDashboardHandlers(
+        onGetProjects: () async => {
+          'activeId': 'p-done',
+          'projects': [
+            {
+              'id': 'p-done',
+              'title': 'Shipped App',
+              'understanding': '',
+              'status': 2,
+              'createdAt': 1700000002000,
+              'steps': [
+                {'id': 's1', 'text': 'Launch', 'done': true, 'taskPending': false},
+              ],
+            },
+          ],
+        },
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.theme,
+          home: DashboardScreen(
+            onOpenProjectDetail: (id) => openedDetailId = id,
+            onOpenProjectsTab: () => openedProjectsTab = true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Shipped App'), findsOneWidget);
+      expect(find.text('Done'), findsOneWidget);
+      expect(find.text('Active'), findsNothing);
+      final completedFinder = find.text('Completed');
+      expect(completedFinder, findsOneWidget);
+      final completedText = tester.widget<Text>(completedFinder);
+      expect(completedText.style?.color, AppTheme.success);
+
+      await tester.tap(find.text('Shipped App'));
+      await tester.pumpAndSettle();
+
+      expect(openedProjectsTab, isTrue);
+      expect(openedDetailId, isNull);
+    });
+
+    testWidgets(
+        'shows Done chip, open step text, and routes to Projects tab when Done fallback has open steps',
+        (tester) async {
+      String? openedDetailId;
+      var openedProjectsTab = false;
+
+      mockDashboardHandlers(
+        onGetProjects: () async => {
+          'activeId': null,
+          'projects': [
+            {
+              'id': 'p-done-open',
+              'title': 'Archived Project',
+              'understanding': '',
+              'status': 2,
+              'createdAt': 1700000002000,
+              'steps': [
+                {'id': 's1', 'text': 'Clean up docs', 'done': false, 'taskPending': false},
+              ],
+            },
+          ],
+        },
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.theme,
+          home: DashboardScreen(
+            onOpenProjectDetail: (id) => openedDetailId = id,
+            onOpenProjectsTab: () => openedProjectsTab = true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Archived Project'), findsOneWidget);
+      expect(find.text('Done'), findsOneWidget);
+      expect(find.text('Active'), findsNothing);
+      expect(find.text('Clean up docs'), findsOneWidget);
+      expect(find.text('Completed'), findsNothing);
+
+      await tester.tap(find.text('Archived Project'));
+      await tester.pumpAndSettle();
+
+      expect(openedProjectsTab, isTrue);
+      expect(openedDetailId, isNull);
+    });
   });
 }

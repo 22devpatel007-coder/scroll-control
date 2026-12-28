@@ -404,4 +404,128 @@ void main() {
       );
     });
   });
+
+  group('ProjectList dashboard selection', () {
+    const stepOpen = ProjectStep(id: 's1', text: 'Next step', done: false);
+    const stepDone = ProjectStep(id: 's2', text: 'Finished step', done: true);
+
+    test('activeProject remains unchanged including Done and missing activeId', () {
+      const done = Project(id: 'p-done', title: 'Done', status: ProjectStatus.done, createdAt: 100);
+      const building = Project(id: 'p-b', title: 'Building', status: ProjectStatus.building, createdAt: 200);
+
+      const withDone = ProjectList(activeId: 'p-done', projects: [done, building]);
+      expect(withDone.activeProject?.id, 'p-done');
+
+      const withMissing = ProjectList(activeId: 'missing', projects: [done, building]);
+      expect(withMissing.activeProject, isNull);
+
+      const withNull = ProjectList(activeId: null, projects: [done, building]);
+      expect(withNull.activeProject, isNull);
+    });
+
+    test('isPinnedActive is true only when activeId matches a non-Done project', () {
+      const idea = Project(id: 'p-i', title: 'Idea', status: ProjectStatus.idea);
+      const building = Project(id: 'p-b', title: 'Building', status: ProjectStatus.building);
+      const done = Project(id: 'p-d', title: 'Done', status: ProjectStatus.done);
+
+      const pinnedIdea = ProjectList(activeId: 'p-i', projects: [idea, building, done]);
+      expect(pinnedIdea.isPinnedActive(idea), isTrue);
+      expect(pinnedIdea.isPinnedActive(building), isFalse);
+      expect(pinnedIdea.isPinnedActive(done), isFalse);
+
+      const pinnedBuilding = ProjectList(activeId: 'p-b', projects: [idea, building, done]);
+      expect(pinnedBuilding.isPinnedActive(building), isTrue);
+      expect(pinnedBuilding.isPinnedActive(idea), isFalse);
+
+      const pinnedDone = ProjectList(activeId: 'p-d', projects: [idea, building, done]);
+      expect(pinnedDone.isPinnedActive(done), isFalse);
+
+      const noActive = ProjectList(activeId: null, projects: [idea, building, done]);
+      expect(noActive.isPinnedActive(idea), isFalse);
+      expect(noActive.isPinnedActive(building), isFalse);
+      expect(noActive.isPinnedActive(done), isFalse);
+    });
+
+    test('dashboardProject follows full fallback priority order', () {
+      const doneOld = Project(id: 'd1', title: 'Done old', status: ProjectStatus.done, createdAt: 100);
+      const doneNew = Project(id: 'd2', title: 'Done new', status: ProjectStatus.done, createdAt: 200);
+      const ideaOld = Project(id: 'i1', title: 'Idea old', status: ProjectStatus.idea, createdAt: 150);
+      const ideaNew = Project(id: 'i2', title: 'Idea new', status: ProjectStatus.idea, createdAt: 250);
+      const bDoneOld = Project(
+        id: 'bd1',
+        title: 'Building done old',
+        status: ProjectStatus.building,
+        createdAt: 180,
+        steps: [stepDone],
+      );
+      const bDoneNew = Project(
+        id: 'bd2',
+        title: 'Building done new',
+        status: ProjectStatus.building,
+        createdAt: 280,
+      );
+      const bOpenOld = Project(
+        id: 'bo1',
+        title: 'Building open old',
+        status: ProjectStatus.building,
+        createdAt: 190,
+        steps: [stepOpen],
+      );
+      const bOpenNew = Project(
+        id: 'bo2',
+        title: 'Building open new',
+        status: ProjectStatus.building,
+        createdAt: 290,
+        steps: [stepOpen],
+      );
+
+      // Empty list -> null
+      expect(ProjectList.empty.dashboardProject, isNull);
+
+      // 1. Pinned non-Done activeId beats newer Building with open steps
+      const pinnedIdeaList = ProjectList(
+        activeId: 'i1',
+        projects: [doneNew, ideaOld, ideaNew, bDoneNew, bOpenNew],
+      );
+      expect(pinnedIdeaList.dashboardProject?.id, 'i1');
+
+      // Done activeId is not pinned, so falls through
+      const doneActiveList = ProjectList(
+        activeId: 'd2',
+        projects: [doneOld, doneNew, ideaOld, ideaNew, bDoneOld, bDoneNew, bOpenOld, bOpenNew],
+      );
+      expect(doneActiveList.dashboardProject?.id, 'bo2');
+
+      // Missing activeId falls through
+      const missingActiveList = ProjectList(
+        activeId: 'missing',
+        projects: [doneOld, doneNew, ideaOld, ideaNew, bDoneOld, bDoneNew, bOpenOld, bOpenNew],
+      );
+      expect(missingActiveList.dashboardProject?.id, 'bo2');
+
+      // 2. Newest Building with incomplete steps
+      const bOpenList = ProjectList(
+        projects: [doneNew, ideaNew, bDoneNew, bOpenOld, bOpenNew],
+      );
+      expect(bOpenList.dashboardProject?.id, 'bo2');
+
+      // 3. Newest Building (when none have incomplete steps)
+      const bDoneList = ProjectList(
+        projects: [doneNew, ideaNew, bDoneOld, bDoneNew],
+      );
+      expect(bDoneList.dashboardProject?.id, 'bd2');
+
+      // 4. Newest Idea (when no Building projects exist)
+      const ideaList = ProjectList(
+        projects: [doneNew, ideaOld, ideaNew],
+      );
+      expect(ideaList.dashboardProject?.id, 'i2');
+
+      // 5. Latest Done (when only Done projects exist)
+      const doneList = ProjectList(
+        projects: [doneOld, doneNew],
+      );
+      expect(doneList.dashboardProject?.id, 'd2');
+    });
+  });
 }
