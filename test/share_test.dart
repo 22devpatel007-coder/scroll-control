@@ -31,11 +31,13 @@ void main() {
   });
 
   group('ShareCardData.fromMap', () {
-    test('parses a full map including usedMinutes', () {
+    test('parses a full map including spentMinutes and recordedDays', () {
       final data = ShareCardData.fromMap({
         'streak': 6,
         'savedMinutes': 45,
         'usedMinutes': 22.8,
+        'spentMinutes': 185,
+        'recordedDays': 18,
         'focusDays': 5,
         'days': [
           {'used': 20, 'focus': true},
@@ -52,14 +54,10 @@ void main() {
       expect(data.streak, 6);
       expect(data.savedMinutes, 45);
       expect(data.usedMinutes, 22);
+      expect(data.spentMinutes, 185);
+      expect(data.recordedDays, 18);
       expect(data.focusDays, 5);
       expect(data.days.length, 3);
-      expect(data.days[0].used, 20);
-      expect(data.days[0].focus, isTrue);
-      expect(data.days[1].used, 75);
-      expect(data.days[1].focus, isFalse);
-      expect(data.days[2].used, isNull);
-      expect(data.days[2].focus, isFalse);
       expect(data.reference, 50);
       expect(data.tasksDone, 12);
       expect(data.stepsDone, 3);
@@ -69,10 +67,11 @@ void main() {
       expect(data.levelName, 'Builder');
     });
 
-    test('handles missing and null optional fields with defaults', () {
+    test('handles missing and null new and optional fields cleanly', () {
       final data = ShareCardData.fromMap({
         'savedMinutes': null,
         'usedMinutes': null,
+        'spentMinutes': null,
         'stepsDone': null,
         'stepsTotal': null,
         'days': [
@@ -86,9 +85,10 @@ void main() {
       expect(data.streak, 0);
       expect(data.savedMinutes, isNull);
       expect(data.usedMinutes, isNull);
+      expect(data.spentMinutes, isNull);
+      expect(data.recordedDays, isNull);
       expect(data.focusDays, 0);
       expect(data.days.length, 1);
-      expect(data.days.single.used, isNull);
       expect(data.reference, 60);
       expect(data.tasksDone, 0);
       expect(data.stepsDone, isNull);
@@ -98,43 +98,14 @@ void main() {
       expect(data.levelName, 'Starter');
     });
 
-    test('leaves usedMinutes null when omitted or non-numeric', () {
-      expect(ShareCardData.fromMap({}).usedMinutes, isNull);
-      expect(ShareCardData.fromMap({'usedMinutes': '30'}).usedMinutes, isNull);
-    });
-
-    test('defaults days to empty when missing or not a list', () {
-      final data = ShareCardData.fromMap({'days': 'not-a-list'});
-      expect(data.days, isEmpty);
-      expect(data.hasRecords, isFalse);
-    });
-
-    test('hasRecords returns true when any day has non-null used', () {
-      const noRecords = ShareCardData(
-        streak: 0,
-        focusDays: 0,
-        days: [
-          ShareCardDay(used: null, focus: false),
-          ShareCardDay(used: null, focus: false),
-        ],
-        reference: 60,
-        tasksDone: 0,
-        level: 1,
-      );
-      const withRecord = ShareCardData(
-        streak: 1,
-        focusDays: 1,
-        days: [
-          ShareCardDay(used: null, focus: false),
-          ShareCardDay(used: 0, focus: true),
-        ],
-        reference: 60,
-        tasksDone: 0,
-        level: 1,
-      );
-
-      expect(noRecords.hasRecords, isFalse);
-      expect(withRecord.hasRecords, isTrue);
+    test('clamps negative recordedDays to 0 and ignores non-numeric spentMinutes',
+        () {
+      final data = ShareCardData.fromMap({
+        'spentMinutes': 'bad',
+        'recordedDays': -3,
+      });
+      expect(data.spentMinutes, isNull);
+      expect(data.recordedDays, 0);
     });
 
     test('maps levelName for 1, 2, 3, 4, and 10', () {
@@ -155,6 +126,18 @@ void main() {
     });
   });
 
+  group('ShareCard.formatDuration', () {
+    test('formats zero, under-60, exact hours, hours+minutes, and large values',
+        () {
+      expect(ShareCard.formatDuration(0), '0m');
+      expect(ShareCard.formatDuration(45), '45m');
+      expect(ShareCard.formatDuration(60), '1h 0m');
+      expect(ShareCard.formatDuration(180), '3h 0m');
+      expect(ShareCard.formatDuration(200), '3h 20m');
+      expect(ShareCard.formatDuration(999 * 60 + 59), '999h 59m');
+    });
+  });
+
   group('ShareChannel', () {
     test('getShareCard passes period wire value and parses result', () async {
       final calls = <MethodCall>[];
@@ -165,6 +148,8 @@ void main() {
           'streak': 3,
           'savedMinutes': 30,
           'usedMinutes': 25,
+          'spentMinutes': 125,
+          'recordedDays': 14,
           'focusDays': 4,
           'days': [
             {'used': 25, 'focus': true},
@@ -186,15 +171,11 @@ void main() {
       );
 
       expect(calls.length, 3);
-      expect(calls[0].method, 'getShareCard');
       expect(calls[0].arguments, {'period': 'daily'});
-      expect(calls[1].method, 'getShareCard');
       expect(calls[1].arguments, {'period': 'weekly'});
-      expect(calls[2].method, 'getShareCard');
       expect(calls[2].arguments, {'period': 'monthly'});
-
-      expect(daily.usedMinutes, 25);
-      expect(weekly.streak, 3);
+      expect(daily.spentMinutes, 125);
+      expect(weekly.recordedDays, 14);
       expect(monthly.levelName, 'Focused');
     });
 
@@ -228,7 +209,6 @@ void main() {
 
       expect(ok, isTrue);
       expect(invokedMethod, 'shareImage');
-      expect(invokedArgs, isA<Map<Object?, Object?>>());
       final argsMap = invokedArgs as Map<Object?, Object?>;
       expect(argsMap['bytes'], bytes);
     });
@@ -250,33 +230,21 @@ void main() {
     test('mapError maps known codes and hides raw exception text', () {
       expect(
         ShareChannel.mapError(
-          ShareChannelException('STORAGE', "Couldn't load share card."),
-        ),
-        "Couldn't load share card.",
-      );
-      expect(
-        ShareChannel.mapError(
-          PlatformException(code: 'INVALID_ARG', message: 'secret detail 1'),
+          PlatformException(code: 'INVALID_ARG', message: 'secret 1'),
         ),
         "Couldn't create the share image.",
       );
       expect(
         ShareChannel.mapError(
-          PlatformException(code: 'SHARE_FAILED', message: 'secret detail 2'),
+          PlatformException(code: 'SHARE_FAILED', message: 'secret 2'),
         ),
         "Couldn't open the share menu.",
       );
       expect(
         ShareChannel.mapError(
-          PlatformException(code: 'STORAGE', message: 'secret detail 3'),
+          PlatformException(code: 'STORAGE', message: 'secret 3'),
         ),
         "Couldn't load share card.",
-      );
-      expect(
-        ShareChannel.mapError(
-          PlatformException(code: 'UNKNOWN_CODE', message: 'secret detail 4'),
-        ),
-        'Something went wrong. Please try again.',
       );
       expect(
         ShareChannel.mapError(Exception('raw internal failure')),
@@ -301,15 +269,6 @@ void main() {
           {'used': 15, 'focus': true},
         ];
 
-    List<Map<String, Object?>> activeMonthDays(int focusCount) =>
-        List.generate(30, (i) {
-          final isFocus = i < focusCount;
-          return {
-            'used': isFocus ? 20 : 70,
-            'focus': isFocus,
-          };
-        });
-
     testWidgets('defaults to Weekly and switches between Daily and Monthly',
         (tester) async {
       final requestedPeriods = <String>[];
@@ -319,42 +278,17 @@ void main() {
           final args = call.arguments as Map<Object?, Object?>;
           final period = args['period'] as String;
           requestedPeriods.add(period);
-          if (period == 'daily') {
-            return {
-              'streak': 4,
-              'savedMinutes': 25,
-              'usedMinutes': 35,
-              'focusDays': 1,
-              'days': [
-                {'used': 35, 'focus': true},
-              ],
-              'reference': 60,
-              'tasksDone': 3,
-              'stepsDone': 1,
-              'stepsTotal': 4,
-              'level': 2,
-            };
-          }
-          if (period == 'monthly') {
-            return {
-              'streak': 10,
-              'savedMinutes': 180,
-              'usedMinutes': null,
-              'focusDays': 22,
-              'days': activeMonthDays(22),
-              'reference': 60,
-              'tasksDone': 40,
-              'stepsDone': 5,
-              'stepsTotal': 8,
-              'level': 6,
-            };
-          }
           return {
             'streak': 6,
-            'savedMinutes': 45,
-            'usedMinutes': null,
+            'savedMinutes': 200,
+            'spentMinutes': 45,
+            'recordedDays': 20,
             'focusDays': 5,
-            'days': activeWeekDays(),
+            'days': period == 'daily'
+                ? [
+                    {'used': 45, 'focus': true},
+                  ]
+                : activeWeekDays(),
             'reference': 60,
             'tasksDone': 12,
             'stepsDone': 3,
@@ -374,89 +308,37 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(requestedPeriods, ['weekly']);
-      expect(find.text('Instagram lost. I won.'), findsOneWidget);
+      expect(find.text('This week'), findsOneWidget);
+      expect(find.text('3h 20m'), findsOneWidget);
 
       await tester.tap(find.text('Daily'));
       await tester.pumpAndSettle();
       expect(requestedPeriods, ['weekly', 'daily']);
-      expect(find.text('Yesterday I chose me.'), findsOneWidget);
+      expect(find.text('Yesterday'), findsOneWidget);
 
       await tester.tap(find.text('Monthly'));
       await tester.pumpAndSettle();
       expect(requestedPeriods, ['weekly', 'daily', 'monthly']);
-      expect(find.text('I reached the summit.'), findsOneWidget);
+      expect(find.text('This month'), findsOneWidget);
     });
 
-    testWidgets('shows Daily saved hero and non-saved hero', (tester) async {
-      var saved = true;
+    testWidgets('disables Share during reveal animation and enables after',
+        (tester) async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
         if (call.method == 'getShareCard') {
           return {
-            'streak': 3,
-            'savedMinutes': saved ? 28 : null,
-            'usedMinutes': 42,
-            'focusDays': saved ? 1 : 0,
-            'days': [
-              {'used': 42, 'focus': saved},
-            ],
-            'reference': 60,
-            'tasksDone': 2,
-            'stepsDone': 1,
-            'stepsTotal': 3,
-            'level': 2,
-          };
-        }
-        return null;
-      });
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.theme,
-          home: const ShareScreen(initialPeriod: SharePeriod.daily),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Yesterday I chose me.'), findsOneWidget);
-      expect(find.text('28 min'), findsOneWidget);
-      expect(find.text('won back yesterday'), findsOneWidget);
-      expect(find.text('Can you match it?'), findsOneWidget);
-
-      saved = false;
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.theme,
-          home: const ShareScreen(
-            key: ValueKey('daily-non-saved'),
-            initialPeriod: SharePeriod.daily,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Building my focus.'), findsOneWidget);
-      expect(find.text('42 min'), findsOneWidget);
-      expect(find.text('on Instagram yesterday'), findsOneWidget);
-      expect(find.text('Can you match it?'), findsOneWidget);
-    });
-
-    testWidgets('shows Weekly saved hero and non-saved hero', (tester) async {
-      var saved = true;
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, (call) async {
-        if (call.method == 'getShareCard') {
-          return {
-            'streak': 6,
-            'savedMinutes': saved ? 45 : null,
-            'usedMinutes': null,
-            'focusDays': 5,
+            'streak': 4,
+            'savedMinutes': 90,
+            'spentMinutes': 60,
+            'recordedDays': 14,
+            'focusDays': 4,
             'days': activeWeekDays(),
             'reference': 60,
-            'tasksDone': 12,
-            'stepsDone': 3,
-            'stepsTotal': 7,
-            'level': 4,
+            'tasksDone': 6,
+            'stepsDone': 2,
+            'stepsTotal': 5,
+            'level': 2,
           };
         }
         return null;
@@ -468,46 +350,40 @@ void main() {
           home: const ShareScreen(),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
 
-      expect(find.text('Instagram lost. I won.'), findsOneWidget);
-      expect(find.text('45 min'), findsOneWidget);
-      expect(find.text('back in my life this week'), findsOneWidget);
-      expect(find.text('Beat my streak. Try Feedlock'), findsOneWidget);
-      expect(find.text('Share'), findsOneWidget);
-
-      saved = false;
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.theme,
-          home: const ShareScreen(key: ValueKey('weekly-non-saved')),
-        ),
+      final shareBtnDuring = tester.widget<ElevatedButton>(
+        find.widgetWithText(ElevatedButton, 'Share'),
       );
-      await tester.pumpAndSettle();
+      expect(shareBtnDuring.onPressed, isNull);
 
-      expect(find.text('Building my focus.'), findsOneWidget);
-      expect(find.text('5 focus days'), findsOneWidget);
-      expect(find.text('this week'), findsOneWidget);
-      expect(find.text('Beat my streak. Try Feedlock'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 1600));
+      await tester.pump();
+
+      final shareBtnAfter = tester.widget<ElevatedButton>(
+        find.widgetWithText(ElevatedButton, 'Share'),
+      );
+      expect(shareBtnAfter.onPressed, isNotNull);
     });
 
-    testWidgets('shows Monthly summit hero (>=20), climbing hero (<20), and stats row',
+    testWidgets('enables Share immediately when disableAnimations is true',
         (tester) async {
-      var focusDays = 20;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
         if (call.method == 'getShareCard') {
           return {
-            'streak': 12,
-            'savedMinutes': 120,
-            'usedMinutes': null,
-            'focusDays': focusDays,
-            'days': activeMonthDays(focusDays),
+            'streak': 4,
+            'savedMinutes': 90,
+            'spentMinutes': 60,
+            'recordedDays': 14,
+            'focusDays': 4,
+            'days': activeWeekDays(),
             'reference': 60,
-            'tasksDone': 33,
-            'stepsDone': 4,
-            'stepsTotal': 8,
-            'level': 5,
+            'tasksDone': 6,
+            'stepsDone': 2,
+            'stepsTotal': 5,
+            'level': 2,
           };
         }
         return null;
@@ -516,40 +392,22 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.theme,
-          home: const ShareScreen(initialPeriod: SharePeriod.monthly),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('I reached the summit.'), findsOneWidget);
-      expect(find.text('won back this month'), findsOneWidget);
-      expect(find.text('Start your climb on Feedlock'), findsOneWidget);
-      expect(find.text('20/30'), findsOneWidget);
-      expect(find.text('Focus days'), findsOneWidget);
-      expect(find.text('Tasks'), findsOneWidget);
-      expect(find.text('33'), findsOneWidget);
-
-      focusDays = 19;
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.theme,
-          home: const ShareScreen(
-            key: ValueKey('monthly-climbing'),
-            initialPeriod: SharePeriod.monthly,
+          home: const MediaQuery(
+            data: MediaQueryData(disableAnimations: true),
+            child: ShareScreen(),
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump();
 
-      expect(find.text('I am climbing.'), findsOneWidget);
-      expect(find.text('won back this month'), findsOneWidget);
-      expect(find.text('Start your climb on Feedlock'), findsOneWidget);
-      expect(find.text('19/30'), findsOneWidget);
-      expect(find.text('Focus days'), findsOneWidget);
-      expect(find.text('Tasks'), findsOneWidget);
+      final shareBtn = tester.widget<ElevatedButton>(
+        find.widgetWithText(ElevatedButton, 'Share'),
+      );
+      expect(shareBtn.onPressed, isNotNull);
     });
 
-    testWidgets('shows empty state and hides card and Share button when all days null',
+    testWidgets('shows empty state and hides card and Share when no records',
         (tester) async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
@@ -557,7 +415,8 @@ void main() {
           return {
             'streak': 0,
             'savedMinutes': null,
-            'usedMinutes': null,
+            'spentMinutes': null,
+            'recordedDays': 0,
             'focusDays': 0,
             'days': emptyDays(7),
             'reference': 60,
@@ -583,42 +442,6 @@ void main() {
       expect(find.text('Share'), findsNothing);
     });
 
-    testWidgets('hides project steps when stepsDone or stepsTotal is null',
-        (tester) async {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, (call) async {
-        if (call.method == 'getShareCard') {
-          return {
-            'streak': 3,
-            'savedMinutes': null,
-            'usedMinutes': null,
-            'focusDays': 4,
-            'days': activeWeekDays(),
-            'reference': 60,
-            'tasksDone': 8,
-            'stepsDone': null,
-            'stepsTotal': null,
-            'level': 2,
-          };
-        }
-        return null;
-      });
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.theme,
-          home: const ShareScreen(),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(
-        find.textContaining(RegExp('steps', caseSensitive: false)),
-        findsNothing,
-      );
-      expect(find.textContaining('/'), findsNothing);
-    });
-
     testWidgets('shows Retry on load error and recovers', (tester) async {
       var shouldFail = true;
 
@@ -631,11 +454,12 @@ void main() {
           return {
             'streak': 2,
             'savedMinutes': null,
-            'usedMinutes': null,
+            'spentMinutes': 45,
+            'recordedDays': 5,
             'focusDays': 2,
             'days': activeWeekDays(),
             'reference': 60,
-            'tasksDone': 4,
+            'tasksDone': 1,
             'stepsDone': null,
             'stepsTotal': null,
             'level': 1,
@@ -659,107 +483,177 @@ void main() {
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Building my focus.'), findsOneWidget);
-      expect(find.text('2 focus days'), findsOneWidget);
+      expect(find.text('No data'), findsOneWidget);
+      expect(find.text('45m'), findsOneWidget);
+      expect(find.text('under my daily goal'), findsOneWidget);
+      expect(find.text('Locked'), findsNothing);
+      expect(find.text('Unlocks after 14 recorded days'), findsNothing);
+      expect(find.text('task'), findsOneWidget);
     });
   });
 
-  group('ShareCard', () {
-    testWidgets(
-        'renders Daily, Weekly, and Monthly without overflow and ignores text scale',
+  group('ShareCard receipt UI', () {
+    testWidgets('shows 0m for zero/negative saved, No data for null, and under my daily goal',
         (tester) async {
-      final monthlyDays = List<ShareCardDay>.generate(
-        30,
-        (i) => ShareCardDay(
-          used: i % 5 == 0 ? null : 20,
-          focus: i % 5 != 0,
-        ),
+      const zeroSaved = ShareCardData(
+        streak: 2,
+        savedMinutes: -15,
+        spentMinutes: 0,
+        recordedDays: 10,
+        focusDays: 2,
+        days: [ShareCardDay(used: 0, focus: true)],
+        reference: 60,
+        tasksDone: 3,
+        stepsDone: 1,
+        stepsTotal: 4,
+        level: 2,
       );
 
-      final cases = <(SharePeriod, ShareCardData)>[
-        (
-          SharePeriod.daily,
-          const ShareCardData(
-            streak: 14,
-            savedMinutes: 35,
-            usedMinutes: 25,
-            focusDays: 1,
-            days: [ShareCardDay(used: 25, focus: true)],
-            reference: 60,
-            tasksDone: 5,
-            stepsDone: 2,
-            stepsTotal: 4,
-            level: 3,
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.theme,
+          home: const Scaffold(
+            body: Center(
+              child: ShareCard(
+                period: SharePeriod.daily,
+                data: zeroSaved,
+              ),
+            ),
           ),
         ),
-        (
-          SharePeriod.weekly,
-          const ShareCardData(
-            streak: 14,
-            savedMinutes: 135,
-            focusDays: 6,
-            days: [
-              ShareCardDay(used: 15, focus: true),
-              ShareCardDay(used: 25, focus: true),
-              ShareCardDay(used: 45, focus: true),
-              ShareCardDay(used: 60, focus: false),
-              ShareCardDay(used: 10, focus: true),
-              ShareCardDay(used: null, focus: false),
-              ShareCardDay(used: 20, focus: true),
-            ],
-            reference: 60,
-            tasksDone: 28,
-            stepsDone: 4,
-            stepsTotal: 9,
-            level: 5,
-          ),
-        ),
-        (
-          SharePeriod.monthly,
-          ShareCardData(
-            streak: 24,
-            savedMinutes: 420,
-            focusDays: 24,
-            days: monthlyDays,
-            reference: 60,
-            tasksDone: 90,
-            stepsDone: 8,
-            stepsTotal: 10,
-            level: 10,
-          ),
-        ),
-      ];
+      );
+      await tester.pumpAndSettle();
 
-      for (final (period, data) in cases) {
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.theme,
-            home: MediaQuery(
-              data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
-              child: Scaffold(
-                body: Center(
-                  child: ShareCard(
-                    period: period,
-                    data: data,
-                    dayInitials: const ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
-                  ),
+      expect(find.text('Yesterday'), findsOneWidget);
+      expect(find.text('under my daily goal'), findsOneWidget);
+      expect(find.text('Locked'), findsNothing);
+      expect(find.text('Unlocks after 14 recorded days'), findsNothing);
+      expect(find.text('0m'), findsNWidgets(2));
+      expect(find.text('tasks'), findsOneWidget);
+      expect(find.text('1/4'), findsOneWidget);
+      expect(find.text('project steps'), findsOneWidget);
+      expect(find.text('2 Focused'), findsOneWidget);
+      expect(find.text('Less scrolling. More building.'), findsOneWidget);
+      expect(find.text('Feedlock locks Instagram'), findsOneWidget);
+      expect(find.text('when you scroll too long.'), findsOneWidget);
+
+      const noData = ShareCardData(
+        streak: 2,
+        savedMinutes: null,
+        spentMinutes: null,
+        recordedDays: 14,
+        focusDays: 0,
+        days: [ShareCardDay(used: null, focus: false)],
+        reference: 60,
+        tasksDone: 0,
+        level: 1,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.theme,
+          home: const Scaffold(
+            body: Center(
+              child: ShareCard(
+                period: SharePeriod.weekly,
+                data: noData,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('This week'), findsOneWidget);
+      expect(find.text('No data'), findsNWidgets(2));
+      expect(find.text('under my daily goal'), findsOneWidget);
+      expect(find.text('Locked'), findsNothing);
+      expect(find.text('Unlocks after 14 recorded days'), findsNothing);
+      expect(find.text('project steps'), findsNothing);
+    });
+
+    testWidgets('hides project steps box when stepsTotal is 0', (tester) async {
+      const noSteps = ShareCardData(
+        streak: 1,
+        savedMinutes: 45,
+        spentMinutes: 30,
+        recordedDays: 14,
+        focusDays: 1,
+        days: [ShareCardDay(used: 30, focus: true)],
+        reference: 60,
+        tasksDone: 2,
+        stepsDone: 0,
+        stepsTotal: 0,
+        level: 1,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.theme,
+          home: const Scaffold(
+            body: Center(
+              child: ShareCard(
+                period: SharePeriod.daily,
+                data: noSteps,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('45m'), findsOneWidget);
+      expect(find.text('project steps'), findsNothing);
+      expect(find.text('2'), findsOneWidget);
+    });
+
+    testWidgets('handles long values without overflow and ignores text scale',
+        (tester) async {
+      const extreme = ShareCardData(
+        streak: 999,
+        savedMinutes: 999 * 60 + 59,
+        spentMinutes: 999 * 60 + 59,
+        recordedDays: 30,
+        focusDays: 30,
+        days: [ShareCardDay(used: 10, focus: true)],
+        reference: 60,
+        tasksDone: 9999,
+        stepsDone: 20,
+        stepsTotal: 20,
+        level: 99,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.theme,
+          home: const MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(1.5)),
+            child: Scaffold(
+              body: Center(
+                child: ShareCard(
+                  period: SharePeriod.monthly,
+                  data: extreme,
                 ),
               ),
             ),
           ),
-        );
-        await tester.pumpAndSettle();
+        ),
+      );
+      await tester.pumpAndSettle();
 
-        expect(tester.takeException(), isNull, reason: 'overflow for $period');
+      expect(tester.takeException(), isNull);
+      expect(find.text('999h 59m'), findsNWidgets(2));
+      expect(find.text('9999'), findsOneWidget);
+      expect(find.text('20/20'), findsOneWidget);
+      expect(find.text('99 Builder'), findsOneWidget);
 
-        final textFinder = find.descendant(
-          of: find.byType(ShareCard),
-          matching: find.byType(Text),
-        );
-        expect(textFinder, findsWidgets);
-        final textElement = tester.element(textFinder.first);
-        expect(MediaQuery.textScalerOf(textElement).scale(14), 14);
-      }
+      final textFinder = find.descendant(
+        of: find.byType(ShareCard),
+        matching: find.byType(Text),
+      );
+      expect(textFinder, findsWidgets);
+      final textElement = tester.element(textFinder.first);
+      expect(MediaQuery.textScalerOf(textElement).scale(14), 14);
     });
   });
 

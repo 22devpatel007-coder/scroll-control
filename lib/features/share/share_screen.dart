@@ -19,7 +19,9 @@ class ShareScreen extends StatefulWidget {
   State<ShareScreen> createState() => _ShareScreenState();
 }
 
-class _ShareScreenState extends State<ShareScreen> {
+class _ShareScreenState extends State<ShareScreen>
+    with SingleTickerProviderStateMixin {
+  static const Duration _revealDuration = Duration(milliseconds: 1600);
   static const List<String> _weekdayInitials = [
     'M',
     'T',
@@ -32,6 +34,7 @@ class _ShareScreenState extends State<ShareScreen> {
 
   final GlobalKey _cardKey = GlobalKey();
 
+  late final AnimationController _revealController;
   late SharePeriod _period;
   ShareCardData? _data;
   bool _loading = true;
@@ -42,8 +45,30 @@ class _ShareScreenState extends State<ShareScreen> {
   @override
   void initState() {
     super.initState();
+    _revealController = AnimationController(
+      vsync: this,
+      duration: _revealDuration,
+    )..addStatusListener((_) {
+        if (mounted) setState(() {});
+      });
     _period = widget.initialPeriod;
     _load(_period);
+  }
+
+  @override
+  void dispose() {
+    _revealController.dispose();
+    super.dispose();
+  }
+
+  void _startRevealAnimation() {
+    if (!mounted) return;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    if (disableAnimations) {
+      _revealController.value = 1.0;
+    } else {
+      _revealController.forward(from: 0.0);
+    }
   }
 
   Future<void> _load(SharePeriod period) async {
@@ -61,6 +86,11 @@ class _ShareScreenState extends State<ShareScreen> {
         _loading = false;
         _loadError = null;
       });
+      if (data.hasRecords) {
+        _startRevealAnimation();
+      } else {
+        _revealController.value = 0.0;
+      }
     } catch (e) {
       if (!mounted || requestId != _requestId) return;
       setState(() {
@@ -280,6 +310,9 @@ class _ShareScreenState extends State<ShareScreen> {
     }
 
     final dayInitials = _buildDayInitials(DateTime.now());
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final isRevealComplete =
+        disableAnimations || _revealController.isCompleted;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -291,13 +324,22 @@ class _ShareScreenState extends State<ShareScreen> {
                 padding: const EdgeInsets.symmetric(vertical: AppTheme.space8),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: RepaintBoundary(
-                    key: _cardKey,
-                    child: ShareCard(
-                      period: _period,
-                      data: data,
-                      dayInitials: dayInitials,
-                    ),
+                  child: AnimatedBuilder(
+                    animation: _revealController,
+                    builder: (context, _) {
+                      final progress = disableAnimations
+                          ? 1.0
+                          : _revealController.value;
+                      return RepaintBoundary(
+                        key: _cardKey,
+                        child: ShareCard(
+                          period: _period,
+                          data: data,
+                          dayInitials: dayInitials,
+                          revealProgress: progress,
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),
@@ -308,7 +350,7 @@ class _ShareScreenState extends State<ShareScreen> {
         SizedBox(
           height: AppTheme.buttonHeight,
           child: ElevatedButton(
-            onPressed: _sharing ? null : _share,
+            onPressed: (_sharing || !isRevealComplete) ? null : _share,
             child: Text(_sharing ? 'Sharing...' : 'Share'),
           ),
         ),
