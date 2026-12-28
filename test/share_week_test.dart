@@ -330,14 +330,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Instagram lost. I won.'), findsOneWidget);
-      expect(find.textContaining('45'), findsOneWidget);
-      expect(find.text('back in my life this week'), findsOneWidget);
-      expect(find.textContaining('6 days'), findsOneWidget);
-      expect(find.textContaining('Builder'), findsOneWidget);
-      expect(find.textContaining('12'), findsOneWidget);
-      expect(find.textContaining('3/7'), findsOneWidget);
-      expect(find.text('Beat my streak. Try Feedlock'), findsOneWidget);
+      expect(find.text('This week'), findsOneWidget);
+      expect(find.text('45m'), findsOneWidget);
+      expect(find.text('Time saved'), findsOneWidget);
+      expect(find.text('12'), findsOneWidget);
+      expect(find.text('3/7'), findsOneWidget);
+      expect(find.text('4 Builder'), findsOneWidget);
+      expect(find.text('Less scrolling. More building.'), findsOneWidget);
       expect(find.text('Share'), findsOneWidget);
     });
 
@@ -369,13 +368,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Building my focus.'), findsOneWidget);
-      expect(find.text('4 focus days'), findsOneWidget);
-      expect(find.text('this week'), findsOneWidget);
-      expect(
-        find.textContaining(RegExp('steps', caseSensitive: false)),
-        findsNothing,
-      );
+      expect(find.text('This week'), findsOneWidget);
+      expect(find.text('No data'), findsNWidgets(2));
+      expect(find.text('under my daily goal'), findsOneWidget);
+      expect(find.text('Locked'), findsNothing);
+      expect(find.text('project steps'), findsNothing);
       expect(find.textContaining('/'), findsNothing);
     });
 
@@ -418,8 +415,10 @@ void main() {
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Building my focus.'), findsOneWidget);
-      expect(find.text('2 focus days'), findsOneWidget);
+      expect(find.text('This week'), findsOneWidget);
+      expect(find.text('No data'), findsNWidgets(2));
+      expect(find.text('under my daily goal'), findsOneWidget);
+      expect(find.text('Locked'), findsNothing);
     });
   });
 

@@ -31,6 +31,8 @@ data class ShareCardData(
     val streak: Int,
     val savedMinutes: Int?,
     val usedMinutes: Int?,
+    val spentMinutes: Int?,
+    val recordedDays: Int,
     val focusDays: Int,
     val days: List<ShareCardDay>,
     val reference: Int,
@@ -43,6 +45,8 @@ data class ShareCardData(
         "streak" to streak,
         "savedMinutes" to savedMinutes,
         "usedMinutes" to usedMinutes,
+        "spentMinutes" to spentMinutes,
+        "recordedDays" to recordedDays,
         "focusDays" to focusDays,
         "days" to days.map { it.toMap() },
         "reference" to reference,
@@ -115,9 +119,14 @@ object ShareCardLogic {
         val baseline = storedBaseline ?: computeInitialBaseline(recorded, todayKey)
         val reference = baseline ?: goalMinutes
 
-        val savedMinutes = if (recorded.size >= MIN_DAYS_FOR_SAVED && baseline != null) {
-            val saved = windowRecorded.sumOf { d -> baseline - toMinutes(d.scrollMillis) }
-            if (saved > 0) saved else null
+        val spentMinutes = if (windowRecorded.isEmpty()) {
+            null
+        } else {
+            windowRecorded.sumOf { d -> toMinutes(d.scrollMillis) }
+        }
+
+        val savedMinutes = if (spentMinutes != null) {
+            maxOf(0, goalMinutes * windowRecorded.size - spentMinutes)
         } else {
             null
         }
@@ -146,6 +155,8 @@ object ShareCardLogic {
             streak = streak,
             savedMinutes = savedMinutes,
             usedMinutes = usedMinutes,
+            spentMinutes = spentMinutes,
+            recordedDays = recorded.size,
             focusDays = focusDays,
             days = days,
             reference = reference,

@@ -47,6 +47,8 @@ class ShareCardData {
   final int streak;
   final int? savedMinutes;
   final int? usedMinutes;
+  final int? spentMinutes;
+  final int? recordedDays;
   final int focusDays;
   final List<ShareCardDay> days;
   final int reference;
@@ -59,6 +61,8 @@ class ShareCardData {
     required this.streak,
     this.savedMinutes,
     this.usedMinutes,
+    this.spentMinutes,
+    this.recordedDays,
     required this.focusDays,
     required this.days,
     required this.reference,
@@ -72,6 +76,8 @@ class ShareCardData {
     streak: 0,
     savedMinutes: null,
     usedMinutes: null,
+    spentMinutes: null,
+    recordedDays: 0,
     focusDays: 0,
     days: [],
     reference: 60,
@@ -116,10 +122,14 @@ class ShareCardData {
       }
     }
 
+    final rawRecordedDays = _toNullableInt(map['recordedDays']);
     return ShareCardData(
       streak: rawStreak < 0 ? 0 : rawStreak,
       savedMinutes: _toNullableInt(map['savedMinutes']),
       usedMinutes: _toNullableInt(map['usedMinutes']),
+      spentMinutes: _toNullableInt(map['spentMinutes']),
+      recordedDays:
+          rawRecordedDays != null && rawRecordedDays < 0 ? 0 : rawRecordedDays,
       focusDays: rawFocusDays < 0 ? 0 : rawFocusDays,
       days: days,
       reference: rawReference > 0 ? rawReference : 60,

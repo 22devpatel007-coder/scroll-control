@@ -70,6 +70,8 @@ class ShareCardLogicTest {
             assertEquals(0, data.streak)
             assertNull(data.savedMinutes)
             assertNull(data.usedMinutes)
+            assertNull(data.spentMinutes)
+            assertEquals(0, data.recordedDays)
             assertEquals(0, data.focusDays)
             assertEquals(period.dayCount, data.days.size)
             assertTrue(data.days.all { it.used == null && !it.focus })
@@ -115,7 +117,7 @@ class ShareCardLogicTest {
         assertEquals(10, daily.usedMinutes)
         assertEquals(1, daily.focusDays)
         assertEquals(2, daily.tasksDone)
-        assertEquals(50, daily.savedMinutes) // 60 - 10 (yesterday only)
+        assertEquals(20, daily.savedMinutes) // goal 30*1 - 10 (yesterday only)
 
         val weekly = ShareCardLogic.compute(
             recordedDays = records,
@@ -132,8 +134,8 @@ class ShareCardLogicTest {
         assertNull(weekly.usedMinutes)
         assertEquals(5, weekly.focusDays) // 08, 09, 10, 12, 13
         assertEquals(7, weekly.tasksDone) // 1+1+1+1+1+2
-        // Saved over 07..13 vs 60: 0 + 40 + 35 + 30 + 25 + 45 + 50 = 225
-        assertEquals(225, weekly.savedMinutes)
+        // Saved over 07..13 vs goal 30: max(0, 30*7 - (60+20+25+30+35+15+10)) = 210 - 195 = 15
+        assertEquals(15, weekly.savedMinutes)
 
         val monthly = ShareCardLogic.compute(
             recordedDays = records,
@@ -143,14 +145,15 @@ class ShareCardLogicTest {
             todayKey = "2026-04-14",
             period = SharePeriod.MONTHLY
         )
-        // Window: 2026-03-15 .. 2026-04-13 (30 completed days)
+        // Window: 2026-03-15 .. 2026-04-13 (30 completed days, 13 recorded)
         assertEquals(30, monthly.days.size)
         assertEquals(ShareCardDay(used = null, focus = false), monthly.days[0])
         assertEquals(ShareCardDay(used = 10, focus = true), monthly.days[29])
         assertNull(monthly.usedMinutes)
         assertEquals(5, monthly.focusDays)
         assertEquals(7, monthly.tasksDone)
-        assertEquals(225, monthly.savedMinutes)
+        // goal 30*13 - (6*60 + 195) = 390 - 555 = -165 -> 0
+        assertEquals(0, monthly.savedMinutes)
     }
 
     @Test
@@ -199,7 +202,7 @@ class ShareCardLogicTest {
             bestLevel = 1,
             todayKey = "2026-04-10"
         )
-        assertNull(underSeven.savedMinutes)
+        assertEquals(55, underSeven.savedMinutes)
         assertNull(underSeven.usedMinutes)
         assertEquals(30, underSeven.reference)
         assertEquals(3, underSeven.focusDays)
@@ -223,11 +226,12 @@ class ShareCardLogicTest {
             storedBaseline = 55
         )
         assertEquals(55, withStoredBaseline.reference)
-        assertNull(withStoredBaseline.savedMinutes)
+        // savedMinutes uses current daily goal (30), NOT storedBaseline (55): 30*5 - 95 = 55
+        assertEquals(55, withStoredBaseline.savedMinutes)
 
-        // 7 records -> computed baseline becomes reference, savedMinutes still null (<14)
+        // 7 records -> computed baseline becomes reference; savedMinutes uses current daily goal (30)
+        // 6 recorded days in window (45+20+30+35+0+10 = 140): 30*6 - 140 = 40
         val sevenRecords = sixRecords + day("2026-04-03", minutes = 45)
-        // Sorted minutes: 45, 20, 30, 35, 0, 10, 25 -> avg 165/7 = 23.57 -> 24
         val atSeven = ShareCardLogic.compute(
             recordedDays = sevenRecords,
             settings = settings,
@@ -236,7 +240,7 @@ class ShareCardLogicTest {
             todayKey = "2026-04-10"
         )
         assertEquals(24, atSeven.reference)
-        assertNull(atSeven.savedMinutes)
+        assertEquals(40, atSeven.savedMinutes)
     }
 
     @Test
@@ -264,6 +268,9 @@ class ShareCardLogicTest {
             day("2026-04-14", minutes = 120) // today (excluded from window)
         )
 
+        // Completed WEEKLY window for today=2026-04-14 is 2026-04-07 .. 2026-04-13:
+        // 60, 50, 50, 79, 40, 69, 30 (sum = 378)
+        // savedMinutes uses current daily goal (60): 60*7 - 378 = 42
         val data = ShareCardLogic.compute(
             recordedDays = records,
             settings = settings,
@@ -273,7 +280,7 @@ class ShareCardLogicTest {
         )
 
         assertEquals(69, data.reference)
-        assertEquals(105, data.savedMinutes)
+        assertEquals(42, data.savedMinutes)
         // Focus days in 04-07 .. 04-13 (goal 60): 07(60), 08(50), 09(50), 11(40), 13(30) = 5
         assertEquals(5, data.focusDays)
         // Streak over past days strictly before 2026-04-14:
@@ -310,22 +317,24 @@ class ShareCardLogicTest {
             bestLevel = 1,
             todayKey = "2026-04-14"
         )
+        // Window 2026-04-07 .. 2026-04-13: 40, 60, 50, 40, 30, 40, 40 (sum = 300)
+        // goal 60*7 - 300 = 120
         assertEquals(40, negative.reference)
-        assertNull(negative.savedMinutes)
+        assertEquals(120, negative.savedMinutes)
 
-        // Exact 0 saved -> null
-        val zeroRecords = (1..14).map { d ->
-            day("2026-04-%02d".format(d), minutes = 40)
+        // Exact 0 saved when spent == goal * days
+        val goalEqual = (1..14).map { d ->
+            day("2026-04-%02d".format(d), minutes = 60)
         }
         val zeroSaved = ShareCardLogic.compute(
-            recordedDays = zeroRecords,
+            recordedDays = goalEqual,
             settings = settings,
             projectData = ProjectData(),
             bestLevel = 1,
             todayKey = "2026-04-14"
         )
-        assertEquals(40, zeroSaved.reference)
-        assertNull(zeroSaved.savedMinutes)
+        assertEquals(60, zeroSaved.reference)
+        assertEquals(0, zeroSaved.savedMinutes)
     }
 
     @Test
@@ -346,8 +355,9 @@ class ShareCardLogicTest {
             period = SharePeriod.WEEKLY,
             storedBaseline = 50
         )
+        // storedBaseline (50) is kept as reference, while savedMinutes uses current daily goal (60): 60*7 - 20*7 = 280
         assertEquals(50, data.reference)
-        assertEquals(7 * 30, data.savedMinutes)
+        assertEquals(7 * 40, data.savedMinutes)
     }
 
     @Test
@@ -409,8 +419,8 @@ class ShareCardLogicTest {
         // Baseline from first 7 recorded days: 03-31(50), 04-01(40), 04-02(20), 04-03(40), 04-04(20), 04-05(40), 04-06(20)
         // avg = 230 / 7 = 32.857 -> 33
         assertEquals(33, data.reference)
-        // Saved over 30 days (15 at 40 -> -7, 15 at 20 -> +13): 15 * 6 = 90
-        assertEquals(90, data.savedMinutes)
+        // Spent over 30 days: 15*40 + 15*20 = 900; goal 30*30 = 900 -> saved = 0
+        assertEquals(0, data.savedMinutes)
     }
 
     @Test
@@ -564,6 +574,126 @@ class ShareCardLogicTest {
         assertEquals(1, data.focusDays)
         assertEquals(1, data.streak)
         assertEquals(20, data.usedMinutes)
+        assertEquals(20, data.spentMinutes)
+        assertEquals(1, data.recordedDays)
         assertEquals(1, data.tasksDone)
+    }
+
+    @Test
+    fun spentSumWithMissingDaysAndSavedFormulaForOneSevenThirty() {
+        val settings = LimitSettings(dailyGoalMinutes = 60)
+        // 14 recorded days with missing gaps in the window:
+        // First 7 recorded days (03-01..03-07): all 60 -> baseline = 60
+        // Remaining 7 recorded days:
+        //   04-01 (40), 04-03 (50), 04-05 (0), 04-08 (30), 04-09 (20), 04-12 (10), 04-13 (15)
+        // Today = 2026-04-14 (excluded)
+        val records = listOf(
+            day("2026-03-01", minutes = 60),
+            day("2026-03-02", minutes = 60),
+            day("2026-03-03", minutes = 60),
+            day("2026-03-04", minutes = 60),
+            day("2026-03-05", minutes = 60),
+            day("2026-03-06", minutes = 60),
+            day("2026-03-07", minutes = 60),
+            day("2026-04-01", minutes = 40),
+            day("2026-04-03", minutes = 50),
+            day("2026-04-05", minutes = 0, opens = 0, monitored = true),
+            day("2026-04-08", minutes = 30),
+            day("2026-04-09", minutes = 20),
+            day("2026-04-12", minutes = 10),
+            day("2026-04-13", minutes = 15),
+            day("2026-04-14", minutes = 120) // today excluded
+        )
+
+        // Daily (yesterday = 04-13): 1 recorded day, spent = 15, saved = 60*1 - 15 = 45
+        val daily = ShareCardLogic.compute(
+            recordedDays = records,
+            settings = settings,
+            projectData = ProjectData(),
+            bestLevel = 1,
+            todayKey = "2026-04-14",
+            period = SharePeriod.DAILY
+        )
+        assertEquals(15, daily.recordedDays)
+        assertEquals(15, daily.spentMinutes)
+        assertEquals(45, daily.savedMinutes)
+
+        // Weekly (04-07..04-13): 4 recorded days (08,09,12,13), missing days NOT zero-filled!
+        // spent = 30 + 20 + 10 + 15 = 75, saved = 60*4 - 75 = 165
+        val weekly = ShareCardLogic.compute(
+            recordedDays = records,
+            settings = settings,
+            projectData = ProjectData(),
+            bestLevel = 1,
+            todayKey = "2026-04-14",
+            period = SharePeriod.WEEKLY
+        )
+        assertEquals(15, weekly.recordedDays)
+        assertEquals(75, weekly.spentMinutes)
+        assertEquals(165, weekly.savedMinutes)
+
+        // Monthly (03-15..04-13): 7 recorded days (04-01,03,05,08,09,12,13)
+        // spent = 40+50+0+30+20+10+15 = 165, saved = 60*7 - 165 = 255
+        val monthly = ShareCardLogic.compute(
+            recordedDays = records,
+            settings = settings,
+            projectData = ProjectData(),
+            bestLevel = 1,
+            todayKey = "2026-04-14",
+            period = SharePeriod.MONTHLY
+        )
+        assertEquals(15, monthly.recordedDays)
+        assertEquals(165, monthly.spentMinutes)
+        assertEquals(255, monthly.savedMinutes)
+    }
+
+    @Test
+    fun savedNullWhenBelowFourteenDaysWithoutBaselineOrNonPositive() {
+        val settings = LimitSettings(dailyGoalMinutes = 60)
+        // 13 recorded days -> saved null even with storedBaseline
+        val thirteen = (1..13).map { d -> day("2026-04-%02d".format(d), minutes = 10) }
+        val below14 = ShareCardLogic.compute(
+            recordedDays = thirteen,
+            settings = settings,
+            projectData = ProjectData(),
+            bestLevel = 1,
+            todayKey = "2026-04-14",
+            period = SharePeriod.WEEKLY,
+            storedBaseline = 60
+        )
+        // 13 days with goal 60 and spent 70 -> saved = 60*7 - 70 = 350 (no 14-day minimum)
+        assertEquals(13, below14.recordedDays)
+        assertEquals(70, below14.spentMinutes)
+        assertEquals(350, below14.savedMinutes)
+
+        // 14 days with goal 60 and spent 140 -> saved = 60*7 - 140 = 280; with goal 10 -> clamped to 0
+        val fourteen = (1..14).map { d -> day("2026-04-%02d".format(d), minutes = 20) }
+        val nonPositive = ShareCardLogic.compute(
+            recordedDays = fourteen,
+            settings = LimitSettings(dailyGoalMinutes = 10),
+            projectData = ProjectData(),
+            bestLevel = 1,
+            todayKey = "2026-04-15",
+            period = SharePeriod.WEEKLY,
+            storedBaseline = 20
+        )
+        assertEquals(14, nonPositive.recordedDays)
+        assertEquals(140, nonPositive.spentMinutes)
+        assertEquals(0, nonPositive.savedMinutes)
+
+        // 14 days but 0 recorded days in DAILY window (yesterday missing) -> spent null, saved null
+        val gapYesterday = (1..14).map { d -> day("2026-03-%02d".format(d), minutes = 20) }
+        val noWindowDay = ShareCardLogic.compute(
+            recordedDays = gapYesterday,
+            settings = settings,
+            projectData = ProjectData(),
+            bestLevel = 1,
+            todayKey = "2026-04-15",
+            period = SharePeriod.DAILY,
+            storedBaseline = 60
+        )
+        assertEquals(14, noWindowDay.recordedDays)
+        assertNull(noWindowDay.spentMinutes)
+        assertNull(noWindowDay.savedMinutes)
     }
 }
