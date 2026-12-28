@@ -140,6 +140,40 @@ class ProjectList {
     return null;
   }
 
+  bool isPinnedActive(Project project) {
+    return activeId != null &&
+        project.id == activeId &&
+        project.status != ProjectStatus.done;
+  }
+
+  Project? get dashboardProject {
+    if (projects.isEmpty) return null;
+
+    if (activeId != null) {
+      for (final project in projects) {
+        if (isPinnedActive(project)) return project;
+      }
+    }
+
+    Project? newestMatching(bool Function(Project project) test) {
+      Project? best;
+      for (final project in projects) {
+        if (!test(project)) continue;
+        if (best == null || project.createdAt > best.createdAt) {
+          best = project;
+        }
+      }
+      return best;
+    }
+
+    return newestMatching(
+          (p) => p.status == ProjectStatus.building && p.nextStep != null,
+        ) ??
+        newestMatching((p) => p.status == ProjectStatus.building) ??
+        newestMatching((p) => p.status == ProjectStatus.idea) ??
+        newestMatching((p) => p.status == ProjectStatus.done);
+  }
+
   factory ProjectList.fromMap(Map<dynamic, dynamic> map) {
     final rawActiveId = map['activeId'];
     final activeId =

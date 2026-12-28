@@ -268,4 +268,44 @@ class ProjectLogicTest {
         assertEquals(false, stepMaps[1]["taskPending"])
         assertEquals(false, stepMaps[2]["taskPending"])
     }
+
+    @Test
+    fun testAutoActiveIdOnCreate() {
+        val activeBuilding = Project(id = "p-active-b", title = "Active Building", status = Project.STATUS_BUILDING)
+        val activeIdea = Project(id = "p-active-i", title = "Active Idea", status = Project.STATUS_IDEA)
+        val doneProject = Project(id = "p-done", title = "Done", status = Project.STATUS_DONE)
+
+        val newBuilding = Project(id = "p-new-b", title = "New Building", status = Project.STATUS_BUILDING)
+        val newIdea = Project(id = "p-new-i", title = "New Idea", status = Project.STATUS_IDEA)
+        val newDone = Project(id = "p-new-d", title = "New Done", status = Project.STATUS_DONE)
+
+        // Keeps existing non-Done active project (Building or Idea) regardless of created status.
+        val withActiveBuilding = ProjectData(activeId = activeBuilding.id, projects = listOf(activeBuilding))
+        assertEquals(activeBuilding.id, ProjectLogic.autoActiveIdOnCreate(withActiveBuilding, newBuilding))
+        assertEquals(activeBuilding.id, ProjectLogic.autoActiveIdOnCreate(withActiveBuilding, newIdea))
+        assertEquals(activeBuilding.id, ProjectLogic.autoActiveIdOnCreate(withActiveBuilding, newDone))
+
+        val withActiveIdea = ProjectData(activeId = activeIdea.id, projects = listOf(activeIdea))
+        assertEquals(activeIdea.id, ProjectLogic.autoActiveIdOnCreate(withActiveIdea, newBuilding))
+        assertEquals(activeIdea.id, ProjectLogic.autoActiveIdOnCreate(withActiveIdea, newIdea))
+        assertEquals(activeIdea.id, ProjectLogic.autoActiveIdOnCreate(withActiveIdea, newDone))
+
+        // Activates new Building project when activeId is null, points to Done, or is missing.
+        val withNullActive = ProjectData(activeId = null, projects = listOf(doneProject))
+        val withDoneActive = ProjectData(activeId = doneProject.id, projects = listOf(doneProject))
+        val withMissingActive = ProjectData(activeId = "missing", projects = listOf(doneProject))
+
+        assertEquals(newBuilding.id, ProjectLogic.autoActiveIdOnCreate(withNullActive, newBuilding))
+        assertEquals(newBuilding.id, ProjectLogic.autoActiveIdOnCreate(withDoneActive, newBuilding))
+        assertEquals(newBuilding.id, ProjectLogic.autoActiveIdOnCreate(withMissingActive, newBuilding))
+
+        // Returns null for new Idea or Done when activeId is null, points to Done, or is missing.
+        assertNull(ProjectLogic.autoActiveIdOnCreate(withNullActive, newIdea))
+        assertNull(ProjectLogic.autoActiveIdOnCreate(withDoneActive, newIdea))
+        assertNull(ProjectLogic.autoActiveIdOnCreate(withMissingActive, newIdea))
+
+        assertNull(ProjectLogic.autoActiveIdOnCreate(withNullActive, newDone))
+        assertNull(ProjectLogic.autoActiveIdOnCreate(withDoneActive, newDone))
+        assertNull(ProjectLogic.autoActiveIdOnCreate(withMissingActive, newDone))
+    }
 }

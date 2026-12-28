@@ -68,8 +68,9 @@ class ProjectRepository(private val prefs: SharedPreferences) {
                 createdAt = System.currentTimeMillis(),
                 steps = newSteps
             )
+            val newActiveId = ProjectLogic.autoActiveIdOnCreate(data, created)
             updatedProjects.add(created)
-            write(data.copy(projects = updatedProjects))
+            write(data.copy(activeId = newActiveId, projects = updatedProjects))
             return created
         }
 

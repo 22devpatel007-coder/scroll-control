@@ -58,7 +58,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   List<TodoItem> _openTasks = const [];
   bool _loading = true;
   bool _hasLoadError = false;
-  Project? _activeProject;
+  ProjectList _projectList = ProjectList.empty;
   bool _projectsLoaded = false;
   bool _projectsError = false;
   Timer? _pollTimer;
@@ -85,14 +85,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final projectList = await ProjectChannel.instance.getProjects();
       if (!mounted) return;
       setState(() {
-        _activeProject = projectList.activeProject;
+        _projectList = projectList;
         _projectsLoaded = true;
         _projectsError = false;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _activeProject = null;
+        _projectList = ProjectList.empty;
         _projectsLoaded = true;
         _projectsError = true;
       });
@@ -616,10 +616,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _buildActiveProjectCard() {
-    final active = _activeProject;
+  Widget _projectStatusChip(ProjectStatus status) {
+    switch (status) {
+      case ProjectStatus.done:
+        return AppChip(label: status.label, color: AppTheme.success);
+      case ProjectStatus.building:
+        return AppChip(
+          label: status.label,
+          color: AppTheme.textPrimary,
+          borderColor: AppTheme.textPrimary,
+        );
+      case ProjectStatus.idea:
+        return AppChip(
+          label: status.label,
+          color: AppTheme.textSecondary,
+          borderColor: AppTheme.mutedFill,
+        );
+    }
+  }
 
-    if (active == null && _projectsError) {
+  Widget _buildActiveProjectCard() {
+    final project = _projectList.dashboardProject;
+
+    if (project == null && _projectsError) {
       return AppCard(
         onTap: widget.onOpenProjectsTab,
         child: Row(
@@ -648,15 +667,37 @@ class _DashboardScreenState extends State<DashboardScreen> {
       );
     }
 
-    if (active != null) {
-      final nextStep = active.nextStep;
-      final hasSteps = active.totalCount > 0;
-      final allDone = hasSteps && active.doneCount == active.totalCount;
+    if (project != null) {
+      final isPinned = _projectList.isPinnedActive(project);
+      final isDone = project.status == ProjectStatus.done;
+      final nextStep = project.nextStep;
+      final hasSteps = project.totalCount > 0;
+      final allDone = hasSteps && project.doneCount == project.totalCount;
+
+      final String stepText;
+      final Color stepColor;
+      if (nextStep != null) {
+        stepText = nextStep.text;
+        stepColor = AppTheme.textPrimary;
+      } else if (isDone) {
+        stepText = 'Completed';
+        stepColor = AppTheme.success;
+      } else if (allDone) {
+        stepText = 'All steps done';
+        stepColor = AppTheme.success;
+      } else {
+        stepText = 'No steps yet';
+        stepColor = AppTheme.textSecondary;
+      }
+
+      final VoidCallback? onTap = isDone
+          ? widget.onOpenProjectsTab
+          : (widget.onOpenProjectDetail != null
+              ? () => widget.onOpenProjectDetail!(project.id)
+              : null);
 
       return AppCard(
-        onTap: widget.onOpenProjectDetail != null
-            ? () => widget.onOpenProjectDetail!(active.id)
-            : null,
+        onTap: onTap,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -664,28 +705,37 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Projects',
-                    style: AppTheme.caption,
+                  Wrap(
+                    spacing: AppTheme.space8,
+                    runSpacing: AppTheme.space4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'Projects',
+                        style: AppTheme.caption,
+                      ),
+                      if (isPinned)
+                        const AppChip(
+                          label: 'Active',
+                          color: AppTheme.textPrimary,
+                          borderColor: AppTheme.border,
+                        )
+                      else
+                        _projectStatusChip(project.status),
+                    ],
                   ),
                   const SizedBox(height: AppTheme.space4),
                   Text(
-                    active.title,
+                    project.title,
                     style: AppTheme.item.copyWith(
                       color: AppTheme.textSecondary,
                     ),
                   ),
                   const SizedBox(height: AppTheme.space4),
                   Text(
-                    nextStep != null
-                        ? nextStep.text
-                        : (hasSteps ? 'All steps done' : 'No steps yet'),
+                    stepText,
                     style: AppTheme.title.copyWith(
-                      color: nextStep != null
-                          ? AppTheme.textPrimary
-                          : (allDone
-                              ? AppTheme.success
-                              : AppTheme.textSecondary),
+                      color: stepColor,
                     ),
                   ),
                   if (hasSteps) ...[
@@ -693,17 +743,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ClipRRect(
                       borderRadius: BorderRadius.circular(AppTheme.radiusBar),
                       child: LinearProgressIndicator(
-                        value: active.progress.clamp(0.0, 1.0),
+                        value: project.progress.clamp(0.0, 1.0),
                         minHeight: 6,
                         backgroundColor: AppTheme.raised,
                         valueColor: AlwaysStoppedAnimation<Color>(
-                          allDone ? AppTheme.success : AppTheme.textPrimary,
+                          (isDone || allDone)
+                              ? AppTheme.success
+                              : AppTheme.textPrimary,
                         ),
                       ),
                     ),
                     const SizedBox(height: AppTheme.space8),
                     Text(
-                      '${active.doneCount} of ${active.totalCount} done',
+                      '${project.doneCount} of ${project.totalCount} done',
                       style: AppTheme.caption,
                     ),
                   ],

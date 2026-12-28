@@ -124,4 +124,14 @@ object ProjectLogic {
         }
         return data.copy(activeId = activeId, projects = updatedProjects)
     }
+
+    fun autoActiveIdOnCreate(data: ProjectData, created: Project): String? {
+        val currentActive = data.activeId?.let { id ->
+            data.projects.firstOrNull { it.id == id }
+        }
+        if (currentActive != null && currentActive.status != Project.STATUS_DONE) {
+            return data.activeId
+        }
+        return if (created.status == Project.STATUS_BUILDING) created.id else null
+    }
 }
