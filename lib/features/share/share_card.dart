@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/feedlock_logo.dart';
 import '../../models/share_data.dart';
 
 class ShareCard extends StatelessWidget {
@@ -101,16 +102,25 @@ class ShareCard extends StatelessWidget {
     return SizedBox(
       height: _headerHeight,
       child: Center(
-        child: Text(
-          'Feedlock',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppTheme.section.copyWith(
-            fontSize: 15,
-            height: 1.2,
-            fontWeight: FontWeight.w600,
-            color: AppTheme.textPrimary,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const FeedlockLogo(size: 16),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                'Feedlock',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTheme.section.copyWith(
+                  fontSize: 15,
+                  height: 1.2,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/channels/permission_channel.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/feedlock_logo.dart';
 import '../../core/widgets/list_row.dart';
 
 class PermissionScreen extends StatefulWidget {
@@ -73,7 +74,20 @@ class _PermissionScreenState extends State<PermissionScreen>
             children: [
               Semantics(
                 header: true,
-                child: Text('Feedlock', style: AppTheme.title),
+                child: Row(
+                  children: [
+                    const FeedlockLogo(size: 22),
+                    const SizedBox(width: AppTheme.space8),
+                    Flexible(
+                      child: Text(
+                        'Feedlock',
+                        style: AppTheme.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: AppTheme.space8),
               Text(
