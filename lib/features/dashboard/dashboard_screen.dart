@@ -7,6 +7,7 @@ import '../../core/channels/todo_channel.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/app_chip.dart';
+import '../../core/widgets/feedlock_logo.dart';
 import '../../core/widgets/goal_ring.dart';
 import '../../core/widgets/status_pill.dart';
 import '../../models/dashboard_state.dart';
@@ -375,7 +376,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
               Expanded(
                 child: Semantics(
                   header: true,
-                  child: Text('Feedlock', style: AppTheme.title),
+                  child: Row(
+                    children: [
+                      const FeedlockLogo(size: 22),
+                      const SizedBox(width: AppTheme.space8),
+                      Flexible(
+                        child: Text(
+                          'Feedlock',
+                          style: AppTheme.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               helpButton,
@@ -394,11 +408,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
           Expanded(
             child: Semantics(
               header: true,
-              child: Text(
-                'Feedlock',
-                style: AppTheme.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              child: Row(
+                children: [
+                  const FeedlockLogo(size: 22),
+                  const SizedBox(width: AppTheme.space8),
+                  Flexible(
+                    child: Text(
+                      'Feedlock',
+                      style: AppTheme.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
